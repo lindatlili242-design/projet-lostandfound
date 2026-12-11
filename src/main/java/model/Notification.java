@@ -1,0 +1,40 @@
+package model;
+
+import java.io.Serializable;
+import java.util.Date;
+
+public class Notification implements Serializable {
+
+    private static final long serialVersionUID = 1L;
+
+    private int id;
+    private int destinataireId;   // l'utilisateur qui reçoit la notification
+    private String contenu;
+    private Date dateEnvoi;
+    private boolean estLue;
+
+    public Notification(int id, int destinataireId, String contenu) {
+        this.id = id;
+        this.destinataireId = destinataireId;
+        this.contenu = contenu;
+        this.dateEnvoi = new Date();
+        this.estLue = false;
+    }
+
+    public int getId() { return id; }
+    public int getDestinataireId() { return destinataireId; }
+    public String getContenu() { return contenu; }
+    public Date getDateEnvoi() { return dateEnvoi; }
+    public boolean isEstLue() { return estLue; }
+
+    public void setId(int id) { this.id = id; }
+
+    public void marquerCommeLue() {
+        this.estLue = true;
+    }
+
+    @Override
+    public String toString() {
+        return (estLue ? "[lue] " : "[NOUVEAU] ") + dateEnvoi + " - " + contenu;
+    }
+}
