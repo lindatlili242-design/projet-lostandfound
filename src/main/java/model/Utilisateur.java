@@ -15,18 +15,18 @@ public abstract class Utilisateur implements Serializable {
     private String prenom;
     private String email;
     private String telephone;
-    private String motDePasseHache;   // jamais le mot de passe en clair
+    private String motDePasse;   // jamais le mot de passe en clair
     private boolean actif = true;
 
     // Constructeur protected : appelé seulement par les classes filles avec super(...)
     protected Utilisateur(int id, String nom, String prenom, String email,
-                          String telephone, String motDePasseHache) {
+                          String telephone, String motDePasse) {
         this.id = id;
         this.nom = nom;
         this.prenom = prenom;
         this.email = email;
         this.telephone = telephone;
-        this.motDePasseHache = motDePasseHache;
+        this.motDePasse = motDePasse;
     }
 
     /** Chaque classe fille donne son rôle (polymorphisme). */
@@ -38,7 +38,7 @@ public abstract class Utilisateur implements Serializable {
     public String getPrenom() { return prenom; }
     public String getEmail() { return email; }
     public String getTelephone() { return telephone; }
-    public String getMotDePasseHache() { return motDePasseHache; }
+    public String getMotDePasse() { return motDePasse; }
     public boolean isActif() { return actif; }
 
     // Setters : modifier les attributs autorisés
