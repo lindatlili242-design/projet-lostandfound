@@ -8,7 +8,8 @@ import model.Correspondance;
 import model.SmartMatch;
 
 // BF24, BF25, BF26 : détection et consultation des correspondances perdu / trouvé
-public class CorrespondanceService {
+public class CorrespondanceService implements java.io.Serializable {
+    private static final long serialVersionUID = 1L;
     private final UtilisateurService utilisateurs;
     private final NotificationService notifications;
     private final SmartMatch smartMatch = new SmartMatch();
@@ -23,20 +24,34 @@ public class CorrespondanceService {
     // BF24 : appelée par AnnonceService à chaque publication perdu / trouvé
     void detecter(Annonce nouvelle, List<Annonce> toutes) {
         for (Correspondance c : smartMatch.identifierCorrespondances(nouvelle, toutes)) {
-            if (existe(c)) continue;
+            int auteurPerte = c.getAnnoncePerdue().getAuteurId();
+            int auteurTrouvaille = c.getAnnonceTrouvee().getAuteurId();
+            if (auteurPerte == auteurTrouvaille || existe(c)) continue;
             c.setId(prochainId++);
             correspondances.add(c);
-            notifications.enregistrer(smartMatch.notifierCorrespondance(c));   // BF26
+            var notification = smartMatch.notifierCorrespondance(c);
+            notification.setIdCorrespondance(c.getId());
+            notifications.enregistrer(notification);
+            var notificationTrouvaille = notifications.envoyer(auteurTrouvaille,
+                    "Une annonce de perte pourrait correspondre à « " + c.getAnnonceTrouvee().getTitre() + " ».");
+            notificationTrouvaille.setIdCorrespondance(c.getId());
         }
     }
-    // BF25 : les correspondances concernant les objets perdus du citoyen connecté
+    // BF25 : les correspondances entre les annonces du citoyen et celles des autres membres
     public ArrayList<Correspondance> mesCorrespondances() {
         int id = Acces.citoyen(utilisateurs).getId();
         ArrayList<Correspondance> r = new ArrayList<>();
         for (Correspondance c : correspondances)
-            if (c.getAnnoncePerdue().getAuteurId() == id) r.add(c);
+            if (c.getAnnoncePerdue().getAuteurId() == id || c.getAnnonceTrouvee().getAuteurId() == id) r.add(c);
         return r;
     }
+    public String consulterDetails(int id) {
+        for (Correspondance c : mesCorrespondances()) {
+            if (c.getId() == id) return c.consulterDetails();
+        }
+        throw new IllegalArgumentException("Cette correspondance est introuvable ou n’est plus disponible.");
+    }
+
     // Quand une annonce est supprimée ou clôturée, ses correspondances disparaissent
     void retirer(Annonce a) {
         correspondances.removeIf(c -> c.getAnnoncePerdue() == a || c.getAnnonceTrouvee() == a);

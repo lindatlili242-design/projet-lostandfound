@@ -12,6 +12,7 @@ public class Notification implements Serializable {
     private String contenu;
     private Date dateEnvoi;
     private boolean estLue;
+    private int idCorrespondance;
 
     public Notification(int id, int destinataireId, String contenu) {
         this.id = id;
@@ -26,6 +27,9 @@ public class Notification implements Serializable {
     public String getContenu() { return contenu; }
     public Date getDateEnvoi() { return dateEnvoi; }
     public boolean isEstLue() { return estLue; }
+    public int getIdCorrespondance() { return idCorrespondance; }
+
+    public void setIdCorrespondance(int idCorrespondance) { this.idCorrespondance = idCorrespondance; }
 
     public void setId(int id) { this.id = id; }
 

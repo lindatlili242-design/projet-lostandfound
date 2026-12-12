@@ -1,15 +1,22 @@
 package service;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import model.*;
 
 // Service : contient les actions sur les comptes (inscription, connexion...)
-public class UtilisateurService {
+public class UtilisateurService implements java.io.Serializable {
+    private static final long serialVersionUID = 1L;
+
+    public record Coordonnees(String email, String telephone) {}
+
+    public record Compte(int id, String nom, String prenom, String role, boolean actif) {}
 
     // La liste de tous les comptes
     private ArrayList<Utilisateur> utilisateurs = new ArrayList<>();
     // La personne connectée (null si personne)
-    private Utilisateur connecte = null;
+    private transient Utilisateur connecte;
     // Compteur pour donner un id différent à chaque compte
     private int prochainId = 1;
 
@@ -25,8 +32,13 @@ public class UtilisateurService {
 
     // Création du premier administrateur (au démarrage de l'application)
     public Admin creerAdmin(String email, String motDePasse) {
-        verifierSaisie("Admin", "Principal", email, motDePasse);
-        Admin a = new Admin(prochainId, "Admin", "Principal", email, "",MotDePasse.hacher( motDePasse));
+        return creerAdmin("Admin", "Principal", email, motDePasse);
+    }
+
+    public Admin creerAdmin(String nom, String prenom, String email, String motDePasse) {
+        if (getConnecte() != null || aUnAdministrateur()) Acces.admin(this);
+        verifierSaisie(nom, prenom, email, motDePasse);
+        Admin a = new Admin(prochainId, nom, prenom, email, "", MotDePasse.hacher(motDePasse));
         prochainId++;
         utilisateurs.add(a);
         return a;
@@ -35,10 +47,7 @@ public class UtilisateurService {
     // BF20 : seul l'administrateur peut créer un agent
     public AgentDepot creerAgent(String nom, String prenom, String email,
                                  String telephone, String motDePasse, String pointDepot) {
-        if (!(connecte instanceof Admin)) {
-            System.out.println("Réservé à l'administrateur.");
-            return null;
-        }
+        Acces.admin(this);
         verifierSaisie(nom, prenom, email, motDePasse);
         AgentDepot a = new AgentDepot(prochainId, nom, prenom, email, telephone,MotDePasse.hacher( motDePasse), pointDepot);
         prochainId++;
@@ -48,8 +57,19 @@ public class UtilisateurService {
 
     // BF04 : connexion. Retourne l'utilisateur, ou null si les infos sont fausses
     public Utilisateur authentifier(String email, String motDePasse) {
+        return authentifier(email, motDePasse, false);
+    }
+
+    public Admin authentifierAdmin(String email, String motDePasse) {
+        return (Admin) authentifier(email, motDePasse, true);
+    }
+
+    private Utilisateur authentifier(String email, String motDePasse, boolean adminSeulement) {
+        deconnecter();
         for (Utilisateur u : utilisateurs) {
-            if (u.getEmail().equals(email) && MotDePasse.verifier(motDePasse, u.getMotDePasse()) && u.isActif()) {
+            if (adminSeulement && !(u instanceof Admin)) continue;
+            if (u.isActif() && u.getEmail().equals(email) && MotDePasse.verifier(motDePasse, u.getMotDePasse())) {
+                if (MotDePasse.estAncienne(u.getMotDePasse())) u.actualiserEmpreinte(MotDePasse.hacher(motDePasse));
                 connecte = u;
                 return u;
             }
@@ -63,21 +83,50 @@ public class UtilisateurService {
     }
 
     public Utilisateur getConnecte() {
+        if (connecte != null && !connecte.isActif()) deconnecter();
         return connecte;
     }
 
-    // BF20 : liste des comptes
-    public ArrayList<Utilisateur> listerComptes() {
-        return utilisateurs;
+    boolean aUnAdministrateur() {
+        for (Utilisateur u : utilisateurs) if (u instanceof Admin) return true;
+        return false;
     }
 
-    // BF20 : activer ou désactiver un compte
+    List<Utilisateur> comptesPourStatistiques() {
+        return Collections.unmodifiableList(utilisateurs);
+    }
+
+    // BF20 : coordonnées et empreintes exclues de la liste administrative
+    public ArrayList<Compte> listerComptes() {
+        Acces.admin(this);
+        var comptes = new ArrayList<Compte>();
+        for (Utilisateur u : utilisateurs) {
+            comptes.add(new Compte(u.getId(), u.getNom(), u.getPrenom(), u.getRole(), u.isActif()));
+        }
+        return comptes;
+    }
+
+    public Coordonnees coordonneesCitoyen(int id) {
+        Acces.admin(this);
+        for (Utilisateur u : utilisateurs) {
+            if (u.getId() == id && u instanceof Citoyen) {
+                return new Coordonnees(u.getEmail(), u.getTelephone());
+            }
+        }
+        throw new IllegalArgumentException("Citoyen introuvable.");
+    }
+
     public void changerEtat(int id, boolean actif) {
+        Admin admin = Acces.admin(this);
+        if (!actif && id == admin.getId())
+            throw new IllegalArgumentException("Vous ne pouvez pas désactiver votre propre compte.");
         for (Utilisateur u : utilisateurs) {
             if (u.getId() == id) {
                 u.setActif(actif);
+                return;
             }
         }
+        throw new IllegalArgumentException("Compte introuvable.");
     }
 
     // Vérifie les champs : lance une erreur avec un message clair si un champ est faux

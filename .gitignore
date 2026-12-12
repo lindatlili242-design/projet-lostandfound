@@ -37,3 +37,7 @@ build/
 
 ### Mac OS ###
 .DS_Store
+# Données et configuration locales ECOCITY
+/ecocity-data.ser
+/ecocity-data.ser.lock
+/.ecocity-admin.properties

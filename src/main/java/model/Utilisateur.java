@@ -46,6 +46,7 @@ public abstract class Utilisateur implements Serializable {
     public void setPrenom(String prenom) { this.prenom = prenom; }
     public void setTelephone(String telephone) { this.telephone = telephone; }
     public void setActif(boolean actif) { this.actif = actif; }
+    public void actualiserEmpreinte(String empreinte) { this.motDePasse = empreinte; }
 
     // Texte affiché quand on imprime un utilisateur
     @Override

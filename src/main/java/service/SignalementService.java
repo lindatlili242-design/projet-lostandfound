@@ -7,7 +7,9 @@ import model.Citoyen;
 import model.Signalement;
 
 // BF22, BF27 : signalement des annonces non conformes et traitement par l'administrateur
-public class SignalementService {
+public class SignalementService implements java.io.Serializable {
+    private static final long serialVersionUID = 1L;
+
     private final UtilisateurService utilisateurs;
     private final AnnonceService annonces;
     private final NotificationService notifications;
@@ -51,11 +53,11 @@ public class SignalementService {
         Signalement s = trouver(signalementId);
         if (s.getStatut().equals("TRAITE")) throw new IllegalStateException("Signalement déjà traité.");
         Annonce a = s.getAnnonce();
-        s.traiter();
-        if (supprimerAnnonce) {
+        if (supprimerAnnonce && annonces.listerTout().contains(a)) {
             annonces.supprimer(a.getId());
             notifications.envoyer(a.getAuteurId(), "Votre annonce « " + a.getTitre() + " » a été supprimée (non conforme).");
         }
+        s.traiter();
         notifications.envoyer(s.getCreateur().getId(), "Votre signalement a été traité.");
     }
     private Signalement trouver(int id) {
