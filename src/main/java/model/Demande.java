@@ -19,7 +19,7 @@ public abstract class Demande implements Serializable {
     }
 
     public void accepter() {
-        if (annonce.getStatut() != StatutAnnonce.OUVERTE)
+        if (annonce.getStatut() != StatutAnnonce.DISPONIBLE)
             throw new IllegalStateException("Annonce indisponible");
         changer(StatutDemande.ACCEPTEE);
         annonce.reserver();
