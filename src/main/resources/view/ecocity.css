@@ -1,0 +1,64 @@
+.root {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 14px;
+    -fx-background: #f8f7f2;
+    -fx-text-base-color: #263238;
+    -fx-focus-color: #77a88b;
+    -fx-faint-focus-color: #77a88b33;
+}
+.scroll-pane, .scroll-pane > .viewport { -fx-background-color: transparent; }
+.header { -fx-background-color: #f8f7f2; -fx-padding: 14 24; -fx-border-color: transparent transparent #d6e4d9 transparent; }
+.brand { -fx-font-size: 19px; -fx-font-weight: bold; -fx-text-fill: #164e45; }
+.page { -fx-padding: 28 26 40; }
+.title, .hero-title, .section-title, .card-title { -fx-text-fill: #164e45; -fx-font-weight: bold; }
+.hero-title { -fx-font-size: 34px; }
+.title { -fx-font-size: 30px; }
+.section-title { -fx-font-size: 21px; }
+.card-title { -fx-font-size: 16px; }
+.caption { -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: #263238; }
+.muted { -fx-text-fill: #50655d; }
+.error { -fx-text-fill: #a12d27; }
+.panel, .hero, .auth-card, .metric-card {
+    -fx-background-color: #fffefa; -fx-background-radius: 16;
+    -fx-border-color: #d1e1d4; -fx-border-radius: 16; -fx-padding: 16;
+}
+.hero { -fx-background-color: #e8f1e9; -fx-padding: 24; }
+.picture { -fx-background-color: #e8f1e9; -fx-background-radius: 12; }
+.badge, .badge-warm { -fx-background-radius: 18; -fx-padding: 4 10; -fx-font-weight: bold; -fx-font-size: 12px; }
+.badge { -fx-background-color: #dcebe0; -fx-text-fill: #164e45; }
+.badge-warm { -fx-background-color: #f9dfa1; -fx-text-fill: #62410f; }
+.button, .toggle-button { -fx-cursor: hand; -fx-font-weight: bold; -fx-padding: 8 13; -fx-background-radius: 18; }
+.primary { -fx-background-color: #164e45; -fx-text-fill: #fff; }
+.primary:hover { -fx-background-color: #23675a; }
+.link { -fx-background-color: transparent; -fx-text-fill: #164e45; }
+.link:hover { -fx-background-color: #e3ede3; }
+.outline, .category, .type-option { -fx-background-color: #f8f7f2; -fx-border-color: #c9ded0; -fx-border-radius: 18; -fx-text-fill: #164e45; }
+.category { -fx-background-color: #e8f1e9; -fx-padding: 14 18; }
+.outline:hover, .category:hover, .type-option:hover, .type-option:selected { -fx-background-color: #dcebe0; -fx-border-color: #77a88b; }
+.type-option:selected { -fx-text-fill: #0b4d3e; -fx-border-width: 2; -fx-padding: 7 12; }
+.text-field, .text-area, .combo-box, .date-picker {
+    -fx-background-color: #fffefa; -fx-background-radius: 8; -fx-border-radius: 8;
+    -fx-border-color: #c8dbce; -fx-min-height: 36;
+}
+.text-area .content, .date-picker .text-field { -fx-background-color: #fffefa; -fx-background-radius: 8; }
+.text-field:focused, .text-area:focused, .combo-box:focused, .date-picker:focused { -fx-border-color: #164e45; }
+.auth-card { -fx-padding: 0; -fx-effect: dropshadow(gaussian,#164e4527,15,.06,0,4); }
+.auth-story { -fx-padding: 25; }
+.auth-form { -fx-padding: 25; -fx-background-color: #e8f1e9; -fx-background-radius: 0 16 16 0; }
+.admin-menu { -fx-background-color: #164e45; -fx-background-radius: 14; -fx-padding: 18 12; }
+.admin-brand { -fx-text-fill: white; -fx-font-size: 17px; -fx-font-weight: bold; }
+.admin-tag { -fx-text-fill: #f4b942; -fx-font-weight: bold; }
+.admin-action { -fx-text-fill: white; -fx-background-color: transparent; }
+.admin-action:hover { -fx-background-color: #377066; }
+.metric-card { -fx-background-color: #e8f1e9; }
+.metric { -fx-font-size: 25px; -fx-text-fill: #164e45; -fx-font-weight: bold; }
+.chart { -fx-padding: 2; }
+.chart-plot-background { -fx-background-color: transparent; }
+.default-color0.chart-bar, .default-color0.chart-pie { -fx-bar-fill: #164e45; -fx-pie-color: #164e45; }
+.default-color1.chart-bar, .default-color1.chart-pie { -fx-bar-fill: #f4b942; -fx-pie-color: #f4b942; }
+.default-color2.chart-pie { -fx-pie-color: #77a88b; }
+.default-color3.chart-pie { -fx-pie-color: #263238; }
+.table-view { -fx-border-color: #d1e1d4; -fx-background-color: #fffefa; }
+.table-view .column-header, .table-view .filler { -fx-background-color: #e8f1e9; }
+.table-view .table-row-cell:filled:selected { -fx-background-color: #dcebe0; }
+.table-view .table-row-cell:filled:selected .table-cell { -fx-text-fill: #164e45; }

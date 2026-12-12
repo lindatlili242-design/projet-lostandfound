@@ -1,6 +1,12 @@
 package service;
 
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
+import javax.imageio.ImageIO;
 import java.util.Date;
 import model.*;
 import model.Admin;
@@ -15,13 +21,16 @@ import model.StatutAnnonce;
 import model.Utilisateur;
 
 // BF01, 02, 05, 06, 07, 10, 11, 12, 15, 18, 22 : tout ce qui concerne les annonces
-public class AnnonceService {
+public class AnnonceService implements java.io.Serializable {
+    private static final long serialVersionUID = 1L;
     private static final long UN_JOUR = 86_400_000L;
+    private static final int TAILLE_PHOTO_MAX = 5 * 1024 * 1024;
 
     private final UtilisateurService utilisateurs;
     private final CategorieService categories;
     private final CorrespondanceService correspondances;
     private final ArrayList<Annonce> annonces = new ArrayList<>();
+    private final HashMap<Integer, byte[]> photos = new HashMap<>();
     private int prochainId = 1;
 
     public AnnonceService(UtilisateurService utilisateurs, CategorieService categories,
@@ -37,22 +46,32 @@ public class AnnonceService {
     // BF05
     public AnnoncePerdue publierPerdu(String titre, String description, int categorieId,
                                       Date datePerte, String lieuPerte) {
+        return publierPerdu(titre, description, categorieId, datePerte, lieuPerte, null);
+    }
+
+    public AnnoncePerdue publierPerdu(String titre, String description, int categorieId,
+                                      Date datePerte, String lieuPerte, Path photo) {
         Citoyen auteur = Acces.citoyen(utilisateurs);
         verifier(titre, description, lieuPerte);
         verifierDate(datePerte, "La date de perte");
-        return enregistrer(new AnnoncePerdue(prochainId, titre.trim(), description.trim(), lieuPerte.trim(),
+        return enregistrerAvecPhoto(new AnnoncePerdue(prochainId, titre.trim(), description.trim(), lieuPerte.trim(),
                 new Date(), StatutAnnonce.DISPONIBLE, categories.trouver(categorieId), auteur.getId(),
-                datePerte, lieuPerte.trim()));
+                datePerte, lieuPerte.trim()), photo);
     }
     // BF06
     public AnnonceTrouvee publierTrouve(String titre, String description, int categorieId,
                                         Date dateTrouvaille, String lieuTrouvaille) {
+        return publierTrouve(titre, description, categorieId, dateTrouvaille, lieuTrouvaille, null);
+    }
+
+    public AnnonceTrouvee publierTrouve(String titre, String description, int categorieId,
+                                        Date dateTrouvaille, String lieuTrouvaille, Path photo) {
         Citoyen auteur = Acces.citoyen(utilisateurs);
         verifier(titre, description, lieuTrouvaille);
         verifierDate(dateTrouvaille, "La date de trouvaille");
-        return enregistrer(new AnnonceTrouvee(prochainId, titre.trim(), description.trim(), lieuTrouvaille.trim(),
+        return enregistrerAvecPhoto(new AnnonceTrouvee(prochainId, titre.trim(), description.trim(), lieuTrouvaille.trim(),
                 new Date(), StatutAnnonce.DISPONIBLE, categories.trouver(categorieId), auteur.getId(),
-                dateTrouvaille, lieuTrouvaille.trim()));
+                dateTrouvaille, lieuTrouvaille.trim()), photo);
     }
     // BF12
     public OffreDon publierDon(String titre, String description, int categorieId,
@@ -142,6 +161,7 @@ public class AnnonceService {
             throw new IllegalStateException("Vous ne pouvez pas supprimer cette annonce.");
         a.supprimer();
         annonces.remove(a);
+        photos.remove(id);
         correspondances.retirer(a);
     }
     // BF11 : objet retrouvé, restitué ou plus disponible
@@ -158,6 +178,24 @@ public class AnnonceService {
         return new ArrayList<>(annonces);
     }
 
+    public ArrayList<Annonce> rechercherAdmin(String motCle, StatutAnnonce statut) {
+        ArrayList<Annonce> resultat = new ArrayList<>();
+        for (Annonce a : listerTout()) {
+            if (statut != null && a.getStatut() != statut) continue;
+            if (!vide(motCle) && !contient(texteComplet(a), motCle)) continue;
+            resultat.add(a);
+        }
+        return resultat;
+    }
+
+    public void valider(int id) {
+        Acces.admin(utilisateurs);
+        Annonce a = trouver(id);
+        if (a.getStatut() != StatutAnnonce.EN_ATTENTE)
+            throw new IllegalStateException("Seule une annonce en attente peut être validée.");
+        a.publier();
+    }
+
     // ===== Outils pour les autres services =====
 
     public Annonce trouver(int id) {
@@ -171,7 +209,47 @@ public class AnnonceService {
     // La vraie liste (pas une copie) : utilisée par le tableau de bord
     ArrayList<Annonce> liste() { return annonces; }
 
+    public byte[] photo(int annonceId) {
+        trouver(annonceId);
+        byte[] image = photos.get(annonceId);
+        return image == null ? null : image.clone();
+    }
+
     // ===== Méthodes privées =====
+
+    private <T extends Annonce> T enregistrerAvecPhoto(T annonce, Path fichier) {
+        byte[] image = fichier == null ? null : lirePhoto(fichier);
+        T publiee = enregistrer(annonce);
+        if (image != null) photos.put(publiee.getId(), image);
+        return publiee;
+    }
+
+    private byte[] lirePhoto(Path fichier) {
+        try (var entree = Files.newInputStream(fichier)) {
+            byte[] image = entree.readNBytes(TAILLE_PHOTO_MAX + 1);
+            if (image.length > TAILLE_PHOTO_MAX)
+                throw new IllegalArgumentException("La photo doit faire au maximum 5 Mo.");
+            try (var flux = ImageIO.createImageInputStream(new ByteArrayInputStream(image))) {
+                var lecteurs = ImageIO.getImageReaders(flux);
+                if (!lecteurs.hasNext()) throw new IllegalArgumentException("Choisissez une photo PNG ou JPEG valide.");
+                var lecteur = lecteurs.next();
+                try {
+                    String format = lecteur.getFormatName();
+                    if (!"PNG".equalsIgnoreCase(format) && !"JPEG".equalsIgnoreCase(format))
+                        throw new IllegalArgumentException("Choisissez une photo PNG ou JPEG.");
+                    lecteur.setInput(flux);
+                    if ((long) lecteur.getWidth(0) * lecteur.getHeight(0) > 20_000_000L)
+                        throw new IllegalArgumentException("Les dimensions de la photo sont trop grandes.");
+                    lecteur.read(0);
+                    return image;
+                } finally {
+                    lecteur.dispose();
+                }
+            }
+        } catch (IOException error) {
+            throw new IllegalArgumentException("Impossible de lire la photo sélectionnée.", error);
+        }
+    }
 
     private <T extends Annonce> T enregistrer(T a) {
         a.publier();
@@ -202,7 +280,10 @@ public class AnnonceService {
     }
     // On ne cherche pas dans la description d'un objet trouvé (elle est masquée)
     private String texteRecherche(Annonce a) {
-        return a instanceof AnnonceTrouvee ? a.getTitre() : a.getTitre() + " " + a.getDescription();
+        return a instanceof AnnonceTrouvee ? a.getTitre() : texteComplet(a);
+    }
+    private String texteComplet(Annonce a) {
+        return a.getTitre() + " " + a.getDescription();
     }
     private Date dateEvenement(Annonce a) {
         if (a instanceof AnnoncePerdue) return ((AnnoncePerdue) a).getDatePerte();

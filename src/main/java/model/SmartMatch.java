@@ -3,7 +3,8 @@ package model;
 import java.text.Normalizer;
 import java.util.*;
 
-public class SmartMatch {
+public class SmartMatch implements java.io.Serializable {
+    private static final long serialVersionUID = 1L;
 
     public static final double SEUIL = 60.0;
 
