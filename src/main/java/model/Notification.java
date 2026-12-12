@@ -37,4 +37,14 @@ public class Notification implements Serializable {
     public String toString() {
         return (estLue ? "[lue] " : "[NOUVEAU] ") + dateEnvoi + " - " + contenu;
     }
+
+    public Notification(int id, int destinataireId, String contenu,
+                        Date dateEnvoi, boolean estLue) {
+        this.id = id;
+        this.destinataireId = destinataireId;
+        this.contenu = contenu;
+        this.dateEnvoi = dateEnvoi;
+        this.estLue = estLue;
+    }
+
 }
