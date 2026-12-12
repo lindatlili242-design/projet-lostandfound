@@ -74,6 +74,17 @@ public abstract class Annonce implements IPubliable, Serializable {
         return toString();
     }
 
+
+    // Appelée quand une demande est acceptée : l'objet n'est plus disponible
+    public void reserver() {
+        this.statut = StatutAnnonce.RESERVEE;
+    }
+
+    // Appelée quand une demande est refusée ou annulée : l'objet redevient disponible
+    public void liberer() {
+        this.statut = StatutAnnonce.DISPONIBLE;
+    }
+
     @Override
     public String toString() {
         return "ID : " + id +
