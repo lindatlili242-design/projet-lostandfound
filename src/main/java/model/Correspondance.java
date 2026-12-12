@@ -38,7 +38,7 @@ public class Correspondance implements Serializable {
     public String consulterDetails() {
         this.statut = "CONSULTEE";
         return "Correspondance #" + id + " (" + String.format("%.0f", scoreSimilarite) + " %)"
-                + "\nVotre annonce : " + annoncePerdue.getTitre()
+                + "\nObjet perdu : " + annoncePerdue.getTitre()
                 + "\nObjet trouvé : " + annonceTrouvee.getTitre()
                 + "\nLieu : " + annonceTrouvee.getLieuTrouvaille()
                 + "\nDate : " + annonceTrouvee.getDateTrouvaille()

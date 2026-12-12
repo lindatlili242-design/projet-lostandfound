@@ -1,0 +1,83 @@
+package view;
+
+import javafx.application.Application;
+import javafx.application.Platform;
+import javafx.scene.Scene;
+import javafx.scene.control.Alert;
+import javafx.scene.image.Image;
+import javafx.stage.Stage;
+import service.DonneesApplication;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Properties;
+
+public final class FrontendPreview {
+    public static void main(String[] args) {
+        Application.launch(PreviewApplication.class, args);
+    }
+
+    public static final class PreviewApplication extends Application {
+        private DonneesApplication donnees;
+        private boolean sauvegardee;
+
+        @Override public void start(Stage stage) {
+            try {
+                donnees = DonneesApplication.ouvrir(Path.of("ecocity-data.ser"));
+                initialiserCompte();
+            } catch (IOException | IllegalArgumentException error) {
+                if (donnees != null) {
+                    try { donnees.close(); }
+                    catch (IOException closeError) { error.addSuppressed(closeError); }
+                    donnees = null;
+                }
+                new Alert(Alert.AlertType.ERROR, "Impossible de démarrer ECOCITY. " + error.getMessage()).showAndWait();
+                Platform.exit();
+                return;
+            }
+
+            Scene scene = new Scene(new Navigation(donnees), 1180, 820);
+            scene.getStylesheets().add(getClass().getResource("/view/ecocity.css").toExternalForm());
+            stage.getIcons().add(new Image(getClass().getResource("/view/logo.png").toExternalForm()));
+            stage.setTitle("ECOCITY · Lost & Found");
+            stage.setMinWidth(760);
+            stage.setMinHeight(560);
+            stage.setScene(scene);
+            stage.setOnCloseRequest(event -> {
+                try {
+                    donnees.sauvegarder();
+                    sauvegardee = true;
+                } catch (IOException error) {
+                    event.consume();
+                    new Alert(Alert.AlertType.ERROR, "La sauvegarde a échoué. " + error.getMessage()).showAndWait();
+                }
+            });
+            stage.show();
+        }
+
+        private void initialiserCompte() throws IOException {
+            String email = System.getenv("ECOCITY_PREVIEW_ADMIN_EMAIL");
+            String password = System.getenv("ECOCITY_PREVIEW_ADMIN_PASSWORD");
+            if (email != null && password != null) {
+                donnees.initialiserAdmin("Admin", "Principal", email, password);
+                return;
+            }
+            var fichier = Path.of(".ecocity-admin.properties");
+            if (Files.notExists(fichier)) return;
+            var compte = new Properties();
+            try (var reader = Files.newBufferedReader(fichier)) {
+                compte.load(reader);
+            }
+            donnees.initialiserAdmin(compte.getProperty("nom", ""), compte.getProperty("prenom", ""),
+                    compte.getProperty("email", ""), compte.getProperty("password", ""));
+        }
+
+        @Override public void stop() throws IOException {
+            if (donnees == null) return;
+            try (var session = donnees) {
+                if (!sauvegardee) session.sauvegarder();
+            }
+        }
+    }
+}

@@ -11,7 +11,7 @@ public class TestUtilisateur {
 
         Utilisateur u = s.authentifier("amira@mail.tn", "Amira1234");
         System.out.println("Connecté : " + u);
-        System.out.println("Empreinte : " + u.getMotDePasse());
+        assert u != null && !u.getMotDePasse().equals("Amira1234");
 
         System.out.println("Mauvais mot de passe : " + s.authentifier("amira@mail.tn", "faux"));
     }

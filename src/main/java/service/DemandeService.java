@@ -17,7 +17,8 @@ import model.StatutDemande;
 import model.Utilisateur;
 
 // BF08, 09, 13, 14, 16, 17, 18 : demandes de restitution, de don et propositions d'échange
-public class DemandeService {
+public class DemandeService implements java.io.Serializable {
+    private static final long serialVersionUID = 1L;
     private final UtilisateurService utilisateurs;
     private final AnnonceService annonces;
     private final NotificationService notifications;

@@ -15,6 +15,11 @@ public abstract class Annonce implements IPubliable, Serializable {
     protected StatutAnnonce statut;
     protected Categorie categorie;
     protected int auteurId;
+    private final java.util.ArrayList<Signalement> signalements = new java.util.ArrayList<>();
+
+    public void ajouterSignalement(Signalement signalement) {
+        signalements.add(signalement);
+    }
 
     public Annonce(int id, String titre, String description, String localisation,
                    Date datePublication, StatutAnnonce statut,
