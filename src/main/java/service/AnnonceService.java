@@ -1,0 +1,212 @@
+package service;
+
+import java.util.ArrayList;
+import java.util.Date;
+import model.*;
+import model.Admin;
+import model.AgentDepot;
+import model.Annonce;
+import model.AnnoncePerdue;
+import model.AnnonceTrouvee;
+import model.Citoyen;
+import model.OffreDon;
+import model.OffreEchange;
+import model.StatutAnnonce;
+import model.Utilisateur;
+
+// BF01, 02, 05, 06, 07, 10, 11, 12, 15, 18, 22 : tout ce qui concerne les annonces
+public class AnnonceService {
+    private static final long UN_JOUR = 86_400_000L;
+
+    private final UtilisateurService utilisateurs;
+    private final CategorieService categories;
+    private final CorrespondanceService correspondances;
+    private final ArrayList<Annonce> annonces = new ArrayList<>();
+    private int prochainId = 1;
+
+    public AnnonceService(UtilisateurService utilisateurs, CategorieService categories,
+                          CorrespondanceService correspondances) {
+        this.utilisateurs = utilisateurs;
+        this.categories = categories;
+        this.correspondances = correspondances;
+        categories.lierAnnonces(this);
+    }
+
+    // ===== Publication (citoyen connecté) =====
+
+    // BF05
+    public AnnoncePerdue publierPerdu(String titre, String description, int categorieId,
+                                      Date datePerte, String lieuPerte) {
+        Citoyen auteur = Acces.citoyen(utilisateurs);
+        verifier(titre, description, lieuPerte);
+        verifierDate(datePerte, "La date de perte");
+        return enregistrer(new AnnoncePerdue(prochainId, titre.trim(), description.trim(), lieuPerte.trim(),
+                new Date(), StatutAnnonce.DISPONIBLE, categories.trouver(categorieId), auteur.getId(),
+                datePerte, lieuPerte.trim()));
+    }
+    // BF06
+    public AnnonceTrouvee publierTrouve(String titre, String description, int categorieId,
+                                        Date dateTrouvaille, String lieuTrouvaille) {
+        Citoyen auteur = Acces.citoyen(utilisateurs);
+        verifier(titre, description, lieuTrouvaille);
+        verifierDate(dateTrouvaille, "La date de trouvaille");
+        return enregistrer(new AnnonceTrouvee(prochainId, titre.trim(), description.trim(), lieuTrouvaille.trim(),
+                new Date(), StatutAnnonce.DISPONIBLE, categories.trouver(categorieId), auteur.getId(),
+                dateTrouvaille, lieuTrouvaille.trim()));
+    }
+    // BF12
+    public OffreDon publierDon(String titre, String description, int categorieId,
+                               String localisation, String etatObjet) {
+        Citoyen auteur = Acces.citoyen(utilisateurs);
+        verifier(titre, description, localisation);
+        Acces.texte(etatObjet, "L'état de l'objet");
+        return enregistrer(new OffreDon(prochainId, titre.trim(), description.trim(), localisation.trim(),
+                new Date(), StatutAnnonce.DISPONIBLE, categories.trouver(categorieId), auteur.getId(),
+                etatObjet.trim()));
+    }
+    // BF15
+    public OffreEchange publierEchange(String titre, String description, int categorieId,
+                                       String localisation, String objetSouhaite) {
+        Citoyen auteur = Acces.citoyen(utilisateurs);
+        verifier(titre, description, localisation);
+        Acces.texte(objetSouhaite, "L'objet souhaité");
+        return enregistrer(new OffreEchange(prochainId, titre.trim(), description.trim(), localisation.trim(),
+                new Date(), StatutAnnonce.DISPONIBLE, categories.trouver(categorieId), auteur.getId(),
+                objetSouhaite.trim()));
+    }
+
+    // ===== Consultation (ouverte aux visiteurs) =====
+
+    // BF01 : les annonces encore actives
+    public ArrayList<Annonce> consulter() {
+        ArrayList<Annonce> r = new ArrayList<>();
+        for (Annonce a : annonces) if (a.getStatut() != StatutAnnonce.CLOTUREE) r.add(a);
+        return r;
+    }
+    // BF02 : recherche et filtres (tous les paramètres sont facultatifs : mettre null pour ignorer)
+    // type : "PERDU", "TROUVE", "DON" ou "ECHANGE"
+    public ArrayList<Annonce> rechercher(String motCle, String type, Integer categorieId,
+                                         Date du, Date au, String lieu) {
+        ArrayList<Annonce> r = new ArrayList<>();
+        for (Annonce a : consulter()) {
+            if (!vide(type) && !a.getType().equalsIgnoreCase(type)) continue;
+            if (categorieId != null && a.getCategorie().getId() != categorieId) continue;
+            if (!vide(motCle) && !contient(texteRecherche(a), motCle)) continue;
+            if (!vide(lieu) && !contient(a.getLocalisation(), lieu)) continue;
+            Date d = dateEvenement(a);
+            if (du != null && d.before(du)) continue;
+            if (au != null && d.getTime() >= au.getTime() + UN_JOUR) continue;
+            r.add(a);
+        }
+        return r;
+    }
+    // BF07 : détails d'une annonce. La description d'un objet trouvé reste masquée au public
+    public String consulterDetails(int id) {
+        Annonce a = trouver(id);
+        Utilisateur u = utilisateurs.getConnecte();
+        boolean autorise = u != null
+                && (u.getId() == a.getAuteurId() || u instanceof Admin || u instanceof AgentDepot);
+        if (a instanceof AnnonceTrouvee && !autorise) {
+            AnnonceTrouvee t = (AnnonceTrouvee) a;
+            return "ID : " + a.getId() + "\nType : TROUVE\nTitre : " + a.getTitre()
+                    + "\nLieu : " + t.getLieuTrouvaille() + "\nDate : " + t.getDateTrouvaille()
+                    + "\nCatégorie : " + a.getCategorie() + "\nStatut : " + a.getStatut()
+                    + "\n(description détaillée masquée pour limiter les fausses réclamations)";
+        }
+        return a.afficherDetails();
+    }
+
+    // ===== Gestion de ses propres annonces =====
+
+    // BF18
+    public ArrayList<Annonce> mesAnnonces() {
+        int id = Acces.citoyen(utilisateurs).getId();
+        ArrayList<Annonce> r = new ArrayList<>();
+        for (Annonce a : annonces) if (a.getAuteurId() == id) r.add(a);
+        return r;
+    }
+    // BF10
+    public void modifier(int id, String titre, String description, String localisation) {
+        Annonce a = annonceDuConnecte(id);
+        if (a.getStatut() == StatutAnnonce.CLOTUREE) throw new IllegalStateException("Annonce clôturée.");
+        verifier(titre, description, localisation);
+        a.modifier(titre.trim(), description.trim(), localisation.trim());
+        if (a instanceof AnnoncePerdue) ((AnnoncePerdue) a).setLieuPerte(localisation.trim());
+        if (a instanceof AnnonceTrouvee) ((AnnonceTrouvee) a).setLieuTrouvaille(localisation.trim());
+    }
+    // BF10 (le propriétaire) et BF22 (l'administrateur)
+    public void supprimer(int id) {
+        Annonce a = trouver(id);
+        Utilisateur u = Acces.connecte(utilisateurs);
+        if (u.getId() != a.getAuteurId() && !(u instanceof Admin))
+            throw new IllegalStateException("Vous ne pouvez pas supprimer cette annonce.");
+        a.supprimer();
+        annonces.remove(a);
+        correspondances.retirer(a);
+    }
+    // BF11 : objet retrouvé, restitué ou plus disponible
+    public void cloturer(int id) {
+        Annonce a = annonceDuConnecte(id);
+        a.setStatut(StatutAnnonce.CLOTUREE);
+        correspondances.retirer(a);
+    }
+
+    // ===== Administration (BF22) =====
+
+    public ArrayList<Annonce> listerTout() {
+        Acces.admin(utilisateurs);
+        return new ArrayList<>(annonces);
+    }
+
+    // ===== Outils pour les autres services =====
+
+    public Annonce trouver(int id) {
+        for (Annonce a : annonces) if (a.getId() == id) return a;
+        throw new IllegalArgumentException("Annonce introuvable.");
+    }
+    boolean categorieUtilisee(int categorieId) {
+        for (Annonce a : annonces) if (a.getCategorie().getId() == categorieId) return true;
+        return false;
+    }
+    // La vraie liste (pas une copie) : utilisée par le tableau de bord
+    ArrayList<Annonce> liste() { return annonces; }
+
+    // ===== Méthodes privées =====
+
+    private <T extends Annonce> T enregistrer(T a) {
+        a.publier();
+        prochainId++;
+        annonces.add(a);
+        if (a instanceof AnnoncePerdue || a instanceof AnnonceTrouvee)
+            correspondances.detecter(a, new ArrayList<>(annonces));   // BF24
+        return a;
+    }
+    private Annonce annonceDuConnecte(int id) {
+        Annonce a = trouver(id);
+        if (Acces.citoyen(utilisateurs).getId() != a.getAuteurId())
+            throw new IllegalStateException("Ce n'est pas votre annonce.");
+        return a;
+    }
+    private void verifier(String titre, String description, String lieu) {
+        Acces.texte(titre, "Le titre");
+        Acces.texte(description, "La description");
+        Acces.texte(lieu, "Le lieu");
+    }
+    private void verifierDate(Date d, String champ) {
+        if (d == null) throw new IllegalArgumentException(champ + " obligatoire.");
+        if (d.after(new Date())) throw new IllegalArgumentException(champ + " ne peut pas être dans le futur.");
+    }
+    private boolean vide(String s) { return s == null || s.isBlank(); }
+    private boolean contient(String texte, String mot) {
+        return texte.toLowerCase().contains(mot.trim().toLowerCase());
+    }
+    // On ne cherche pas dans la description d'un objet trouvé (elle est masquée)
+    private String texteRecherche(Annonce a) {
+        return a instanceof AnnonceTrouvee ? a.getTitre() : a.getTitre() + " " + a.getDescription();
+    }
+    private Date dateEvenement(Annonce a) {
+        if (a instanceof AnnoncePerdue) return ((AnnoncePerdue) a).getDatePerte();
+        if (a instanceof AnnonceTrouvee) return ((AnnonceTrouvee) a).getDateTrouvaille();
+        return a.getDatePublication();
+    }
+}
