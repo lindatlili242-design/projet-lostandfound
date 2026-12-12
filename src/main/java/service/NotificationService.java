@@ -1,182 +1,47 @@
-
 package service;
 
-import database.DataBaseConnexion;
-import model.Notification;
-
-import java.sql.*;
 import java.util.ArrayList;
-import java.util.List;
+import model.*;
+import model.Citoyen;
+import model.Notification;
+import model.Utilisateur;
 
+// BF19 / BF26 : notifications des utilisateurs
 public class NotificationService {
+    private final UtilisateurService utilisateurs;
+    private final ArrayList<Notification> notifications = new ArrayList<>();
+    private int prochainId = 1;
 
-    // Envoyer et enregistrer une notification
-    public boolean envoyerNotification(
-            int destinataireId, String contenu) throws SQLException {
+    public NotificationService(UtilisateurService utilisateurs) { this.utilisateurs = utilisateurs; }
 
-        if (destinataireId <= 0) {
-            throw new IllegalArgumentException(
-                    "Identifiant utilisateur invalide.");
-        }
-
-        if (contenu == null || contenu.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Le contenu de la notification est obligatoire.");
-        }
-
-        String sql = """
-                INSERT INTO notification (message, id_utilisateur, lu)
-                VALUES (?, ?, 0)
-                """;
-
-        try (Connection cnx = DataBaseConnexion.getConnection()) {
-
-            if (cnx == null) {
-                throw new SQLException("Connexion impossible.");
-            }
-
-            try (PreparedStatement ps = cnx.prepareStatement(sql)) {
-
-                ps.setString(1, contenu);
-                ps.setInt(2, destinataireId);
-
-                return ps.executeUpdate() > 0;
-            }
-        }
+    public Notification envoyer(int destinataireId, String contenu) {
+        Notification n = new Notification(prochainId++, destinataireId, contenu);
+        notifications.add(n);
+        return n;
     }
-
-    // Afficher toutes les notifications d'un utilisateur
-    public List<Notification> afficherNotifications(
-            int utilisateurId) throws SQLException {
-
-        List<Notification> notifications = new ArrayList<>();
-
-        String sql = """
-                SELECT id, id_utilisateur, message,
-                       date_notification, lu
-                FROM notification
-                WHERE id_utilisateur = ?
-                ORDER BY date_notification DESC
-                """;
-
-        try (Connection cnx = DataBaseConnexion.getConnection()) {
-
-            if (cnx == null) {
-                throw new SQLException("Connexion impossible.");
-            }
-
-            try (PreparedStatement ps = cnx.prepareStatement(sql)) {
-
-                ps.setInt(1, utilisateurId);
-
-                try (ResultSet rs = ps.executeQuery()) {
-
-                    while (rs.next()) {
-
-                        Timestamp timestamp =
-                                rs.getTimestamp("date_notification");
-
-                        Notification notification = new Notification(
-                                rs.getInt("id"),
-                                rs.getInt("id_utilisateur"),
-                                rs.getString("message"),
-                                timestamp != null
-                                        ? new java.util.Date(timestamp.getTime())
-                                        : null,
-                                rs.getInt("lu") == 1
-                        );
-
-                        notifications.add(notification);
-                    }
-                }
-            }
-        }
-
-        return notifications;
+    // Pour les notifications créées par SmartMatch (id = 0)
+    void enregistrer(Notification n) {
+        n.setId(prochainId++);
+        notifications.add(n);
     }
-
-    // Marquer une notification comme lue
-    public boolean marquerCommeLue(
-            int notificationId, int utilisateurId) throws SQLException {
-
-        String sql = """
-                UPDATE notification
-                SET lu = 1
-                WHERE id = ?
-                AND id_utilisateur = ?
-                """;
-
-        try (Connection cnx = DataBaseConnexion.getConnection()) {
-
-            if (cnx == null) {
-                throw new SQLException("Connexion impossible.");
-            }
-
-            try (PreparedStatement ps = cnx.prepareStatement(sql)) {
-
-                ps.setInt(1, notificationId);
-                ps.setInt(2, utilisateurId);
-
-                return ps.executeUpdate() > 0;
-            }
-        }
+    public ArrayList<Notification> mesNotifications() {
+        int id = Acces.connecte(utilisateurs).getId();
+        ArrayList<Notification> r = new ArrayList<>();
+        for (Notification n : notifications) if (n.getDestinataireId() == id) r.add(n);
+        return r;
     }
-
-    // Supprimer une notification
-    public boolean supprimerNotification(
-            int notificationId, int utilisateurId) throws SQLException {
-
-        String sql = """
-                DELETE FROM notification
-                WHERE id = ?
-                AND id_utilisateur = ?
-                """;
-
-        try (Connection cnx = DataBaseConnexion.getConnection()) {
-
-            if (cnx == null) {
-                throw new SQLException("Connexion impossible.");
-            }
-
-            try (PreparedStatement ps = cnx.prepareStatement(sql)) {
-
-                ps.setInt(1, notificationId);
-                ps.setInt(2, utilisateurId);
-
-                return ps.executeUpdate() > 0;
-            }
-        }
+    // Tous les messages à afficher (ceux des demandes + ceux du système)
+    public ArrayList<String> consulter() {
+        Utilisateur u = Acces.connecte(utilisateurs);
+        ArrayList<String> r = new ArrayList<>();
+        if (u instanceof Citoyen) r.addAll(((Citoyen) u).getNotifications());
+        for (Notification n : mesNotifications()) r.add(n.toString());
+        return r;
     }
-
-    // Compter les notifications non lues
-    public int compterNonLues(int utilisateurId) throws SQLException {
-
-        String sql = """
-                SELECT COUNT(*)
-                FROM notification
-                WHERE id_utilisateur = ?
-                AND lu = 0
-                """;
-
-        try (Connection cnx = DataBaseConnexion.getConnection()) {
-
-            if (cnx == null) {
-                throw new SQLException("Connexion impossible.");
-            }
-
-            try (PreparedStatement ps = cnx.prepareStatement(sql)) {
-
-                ps.setInt(1, utilisateurId);
-
-                try (ResultSet rs = ps.executeQuery()) {
-
-                    if (rs.next()) {
-                        return rs.getInt(1);
-                    }
-                }
-            }
-        }
-
-        return 0;
+    public int nombreNonLues() {
+        int total = 0;
+        for (Notification n : mesNotifications()) if (!n.isEstLue()) total++;
+        return total;
     }
+    public void marquerToutesLues() { for (Notification n : mesNotifications()) n.marquerCommeLue(); }
 }

@@ -1,314 +1,212 @@
-
 package service;
 
-import database.DataBaseConnexion;
+import java.util.ArrayList;
+import java.util.Date;
+import model.*;
+import model.Admin;
+import model.AgentDepot;
 import model.Annonce;
 import model.AnnoncePerdue;
 import model.AnnonceTrouvee;
-import model.Categorie;
+import model.Citoyen;
+import model.OffreDon;
+import model.OffreEchange;
 import model.StatutAnnonce;
+import model.Utilisateur;
 
-import java.sql.*;
-import java.util.ArrayList;
-import java.util.Date;
-import java.util.List;
-
+// BF01, 02, 05, 06, 07, 10, 11, 12, 15, 18, 22 : tout ce qui concerne les annonces
 public class AnnonceService {
+    private static final long UN_JOUR = 86_400_000L;
 
-    // Obtenir une connexion à la base de données
-    private Connection getConnection() throws SQLException {
-        Connection cnx = DataBaseConnexion.getConnection();
+    private final UtilisateurService utilisateurs;
+    private final CategorieService categories;
+    private final CorrespondanceService correspondances;
+    private final ArrayList<Annonce> annonces = new ArrayList<>();
+    private int prochainId = 1;
 
-        if (cnx == null) {
-            throw new SQLException("Impossible de se connecter à la base de données.");
-        }
-
-        return cnx;
+    public AnnonceService(UtilisateurService utilisateurs, CategorieService categories,
+                          CorrespondanceService correspondances) {
+        this.utilisateurs = utilisateurs;
+        this.categories = categories;
+        this.correspondances = correspondances;
+        categories.lierAnnonces(this);
     }
 
-    // Convertir le statut Java vers le statut SQLite
-    private String convertirStatut(StatutAnnonce statut) {
-        if (statut == StatutAnnonce.CLOTUREE) {
-            return "CLOTUREE";
-        }
-        return "OUVERTE";
+    // ===== Publication (citoyen connecté) =====
+
+    // BF05
+    public AnnoncePerdue publierPerdu(String titre, String description, int categorieId,
+                                      Date datePerte, String lieuPerte) {
+        Citoyen auteur = Acces.citoyen(utilisateurs);
+        verifier(titre, description, lieuPerte);
+        verifierDate(datePerte, "La date de perte");
+        return enregistrer(new AnnoncePerdue(prochainId, titre.trim(), description.trim(), lieuPerte.trim(),
+                new Date(), StatutAnnonce.DISPONIBLE, categories.trouver(categorieId), auteur.getId(),
+                datePerte, lieuPerte.trim()));
+    }
+    // BF06
+    public AnnonceTrouvee publierTrouve(String titre, String description, int categorieId,
+                                        Date dateTrouvaille, String lieuTrouvaille) {
+        Citoyen auteur = Acces.citoyen(utilisateurs);
+        verifier(titre, description, lieuTrouvaille);
+        verifierDate(dateTrouvaille, "La date de trouvaille");
+        return enregistrer(new AnnonceTrouvee(prochainId, titre.trim(), description.trim(), lieuTrouvaille.trim(),
+                new Date(), StatutAnnonce.DISPONIBLE, categories.trouver(categorieId), auteur.getId(),
+                dateTrouvaille, lieuTrouvaille.trim()));
+    }
+    // BF12
+    public OffreDon publierDon(String titre, String description, int categorieId,
+                               String localisation, String etatObjet) {
+        Citoyen auteur = Acces.citoyen(utilisateurs);
+        verifier(titre, description, localisation);
+        Acces.texte(etatObjet, "L'état de l'objet");
+        return enregistrer(new OffreDon(prochainId, titre.trim(), description.trim(), localisation.trim(),
+                new Date(), StatutAnnonce.DISPONIBLE, categories.trouver(categorieId), auteur.getId(),
+                etatObjet.trim()));
+    }
+    // BF15
+    public OffreEchange publierEchange(String titre, String description, int categorieId,
+                                       String localisation, String objetSouhaite) {
+        Citoyen auteur = Acces.citoyen(utilisateurs);
+        verifier(titre, description, localisation);
+        Acces.texte(objetSouhaite, "L'objet souhaité");
+        return enregistrer(new OffreEchange(prochainId, titre.trim(), description.trim(), localisation.trim(),
+                new Date(), StatutAnnonce.DISPONIBLE, categories.trouver(categorieId), auteur.getId(),
+                objetSouhaite.trim()));
     }
 
-    // Convertir le statut SQLite vers le statut Java
-    private StatutAnnonce convertirStatut(String statut) {
-        if ("CLOTUREE".equalsIgnoreCase(statut)) {
-            return StatutAnnonce.CLOTUREE;
+    // ===== Consultation (ouverte aux visiteurs) =====
+
+    // BF01 : les annonces encore actives
+    public ArrayList<Annonce> consulter() {
+        ArrayList<Annonce> r = new ArrayList<>();
+        for (Annonce a : annonces) if (a.getStatut() != StatutAnnonce.CLOTUREE) r.add(a);
+        return r;
+    }
+    // BF02 : recherche et filtres (tous les paramètres sont facultatifs : mettre null pour ignorer)
+    // type : "PERDU", "TROUVE", "DON" ou "ECHANGE"
+    public ArrayList<Annonce> rechercher(String motCle, String type, Integer categorieId,
+                                         Date du, Date au, String lieu) {
+        ArrayList<Annonce> r = new ArrayList<>();
+        for (Annonce a : consulter()) {
+            if (!vide(type) && !a.getType().equalsIgnoreCase(type)) continue;
+            if (categorieId != null && a.getCategorie().getId() != categorieId) continue;
+            if (!vide(motCle) && !contient(texteRecherche(a), motCle)) continue;
+            if (!vide(lieu) && !contient(a.getLocalisation(), lieu)) continue;
+            Date d = dateEvenement(a);
+            if (du != null && d.before(du)) continue;
+            if (au != null && d.getTime() >= au.getTime() + UN_JOUR) continue;
+            r.add(a);
         }
-        return StatutAnnonce.DISPONIBLE;
+        return r;
+    }
+    // BF07 : détails d'une annonce. La description d'un objet trouvé reste masquée au public
+    public String consulterDetails(int id) {
+        Annonce a = trouver(id);
+        Utilisateur u = utilisateurs.getConnecte();
+        boolean autorise = u != null
+                && (u.getId() == a.getAuteurId() || u instanceof Admin || u instanceof AgentDepot);
+        if (a instanceof AnnonceTrouvee && !autorise) {
+            AnnonceTrouvee t = (AnnonceTrouvee) a;
+            return "ID : " + a.getId() + "\nType : TROUVE\nTitre : " + a.getTitre()
+                    + "\nLieu : " + t.getLieuTrouvaille() + "\nDate : " + t.getDateTrouvaille()
+                    + "\nCatégorie : " + a.getCategorie() + "\nStatut : " + a.getStatut()
+                    + "\n(description détaillée masquée pour limiter les fausses réclamations)";
+        }
+        return a.afficherDetails();
     }
 
-    // Récupérer la date de l'événement selon le type d'annonce
-    private Date getDateEvenement(Annonce annonce) {
-        if (annonce instanceof AnnoncePerdue) {
-            return ((AnnoncePerdue) annonce).getDatePerte();
-        }
+    // ===== Gestion de ses propres annonces =====
 
-        if (annonce instanceof AnnonceTrouvee) {
-            return ((AnnonceTrouvee) annonce).getDateTrouvaille();
-        }
-
-        throw new IllegalArgumentException("Type d'annonce non valide.");
+    // BF18
+    public ArrayList<Annonce> mesAnnonces() {
+        int id = Acces.citoyen(utilisateurs).getId();
+        ArrayList<Annonce> r = new ArrayList<>();
+        for (Annonce a : annonces) if (a.getAuteurId() == id) r.add(a);
+        return r;
+    }
+    // BF10
+    public void modifier(int id, String titre, String description, String localisation) {
+        Annonce a = annonceDuConnecte(id);
+        if (a.getStatut() == StatutAnnonce.CLOTUREE) throw new IllegalStateException("Annonce clôturée.");
+        verifier(titre, description, localisation);
+        a.modifier(titre.trim(), description.trim(), localisation.trim());
+        if (a instanceof AnnoncePerdue) ((AnnoncePerdue) a).setLieuPerte(localisation.trim());
+        if (a instanceof AnnonceTrouvee) ((AnnonceTrouvee) a).setLieuTrouvaille(localisation.trim());
+    }
+    // BF10 (le propriétaire) et BF22 (l'administrateur)
+    public void supprimer(int id) {
+        Annonce a = trouver(id);
+        Utilisateur u = Acces.connecte(utilisateurs);
+        if (u.getId() != a.getAuteurId() && !(u instanceof Admin))
+            throw new IllegalStateException("Vous ne pouvez pas supprimer cette annonce.");
+        a.supprimer();
+        annonces.remove(a);
+        correspondances.retirer(a);
+    }
+    // BF11 : objet retrouvé, restitué ou plus disponible
+    public void cloturer(int id) {
+        Annonce a = annonceDuConnecte(id);
+        a.setStatut(StatutAnnonce.CLOTUREE);
+        correspondances.retirer(a);
     }
 
-    // Récupérer le lieu de l'événement selon le type d'annonce
-    private String getLieuEvenement(Annonce annonce) {
-        if (annonce instanceof AnnoncePerdue) {
-            return ((AnnoncePerdue) annonce).getLieuPerte();
-        }
+    // ===== Administration (BF22) =====
 
-        if (annonce instanceof AnnonceTrouvee) {
-            return ((AnnonceTrouvee) annonce).getLieuTrouvaille();
-        }
-
-        throw new IllegalArgumentException("Type d'annonce non valide.");
+    public ArrayList<Annonce> listerTout() {
+        Acces.admin(utilisateurs);
+        return new ArrayList<>(annonces);
     }
 
-    // Vérifier les informations obligatoires
-    private void validerAnnonce(Annonce annonce) {
-        if (annonce == null) {
-            throw new IllegalArgumentException("L'annonce est obligatoire.");
-        }
+    // ===== Outils pour les autres services =====
 
-        if (annonce.getTitre() == null || annonce.getTitre().isBlank()) {
-            throw new IllegalArgumentException("Le titre est obligatoire.");
-        }
-
-        if (annonce.getDescription() == null || annonce.getDescription().isBlank()) {
-            throw new IllegalArgumentException("La description est obligatoire.");
-        }
-
-        if (annonce.getCategorie() == null) {
-            throw new IllegalArgumentException("La catégorie est obligatoire.");
-        }
-
-        if (annonce.getAuteurId() <= 0) {
-            throw new IllegalArgumentException("L'identifiant de l'auteur est invalide.");
-        }
-
-        if (getDateEvenement(annonce) == null) {
-            throw new IllegalArgumentException("La date de l'événement est obligatoire.");
-        }
-
-        if (getLieuEvenement(annonce) == null
-                || getLieuEvenement(annonce).isBlank()) {
-            throw new IllegalArgumentException("Le lieu est obligatoire.");
-        }
+    public Annonce trouver(int id) {
+        for (Annonce a : annonces) if (a.getId() == id) return a;
+        throw new IllegalArgumentException("Annonce introuvable.");
     }
-
-    // Publier une annonce perdue ou trouvée
-    public int publierAnnonce(Annonce annonce) throws SQLException {
-
-        validerAnnonce(annonce);
-
-        String sql = """
-                INSERT INTO annonce
-                (titre, description, type_annonce, date_evenement,
-                 lieu, statut, date_publication, id_utilisateur, id_categorie)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """;
-
-        annonce.publier();
-
-        try (Connection cnx = getConnection();
-             PreparedStatement ps = cnx.prepareStatement(sql)) {
-
-            ps.setString(1, annonce.getTitre());
-            ps.setString(2, annonce.getDescription());
-            ps.setString(3, annonce.getType());
-
-            ps.setDate(4, new java.sql.Date(
-                    getDateEvenement(annonce).getTime()));
-
-            ps.setString(5, getLieuEvenement(annonce));
-            ps.setString(6, convertirStatut(annonce.getStatut()));
-
-            ps.setTimestamp(7, new Timestamp(
-                    annonce.getDatePublication().getTime()));
-
-            ps.setInt(8, annonce.getAuteurId());
-            ps.setInt(9, annonce.getCategorie().getId());
-
-            ps.executeUpdate();
-
-            // Récupérer l'identifiant généré par SQLite
-            try (Statement st = cnx.createStatement();
-                 ResultSet rs = st.executeQuery(
-                         "SELECT last_insert_rowid()")) {
-
-                if (rs.next()) {
-                    int id = rs.getInt(1);
-                    annonce.setId(id);
-                    return id;
-                }
-            }
-        }
-
-        return -1;
+    boolean categorieUtilisee(int categorieId) {
+        for (Annonce a : annonces) if (a.getCategorie().getId() == categorieId) return true;
+        return false;
     }
+    // La vraie liste (pas une copie) : utilisée par le tableau de bord
+    ArrayList<Annonce> liste() { return annonces; }
 
-    // Modifier une annonce existante
-    public boolean modifierAnnonce(Annonce annonce) throws SQLException {
+    // ===== Méthodes privées =====
 
-        validerAnnonce(annonce);
-
-        if (annonce.getId() <= 0) {
-            throw new IllegalArgumentException("Identifiant invalide.");
-        }
-
-        String sql = """
-                UPDATE annonce
-                SET titre = ?,
-                    description = ?,
-                    date_evenement = ?,
-                    lieu = ?,
-                    statut = ?,
-                    id_categorie = ?
-                WHERE id = ?
-                AND type_annonce = ?
-                AND id_utilisateur = ?
-                """;
-
-        try (Connection cnx = getConnection();
-             PreparedStatement ps = cnx.prepareStatement(sql)) {
-
-            ps.setString(1, annonce.getTitre());
-            ps.setString(2, annonce.getDescription());
-
-            ps.setDate(3, new java.sql.Date(
-                    getDateEvenement(annonce).getTime()));
-
-            ps.setString(4, getLieuEvenement(annonce));
-            ps.setString(5, convertirStatut(annonce.getStatut()));
-            ps.setInt(6, annonce.getCategorie().getId());
-            ps.setInt(7, annonce.getId());
-            ps.setString(8, annonce.getType());
-            ps.setInt(9, annonce.getAuteurId());
-
-            return ps.executeUpdate() > 0;
-        }
+    private <T extends Annonce> T enregistrer(T a) {
+        a.publier();
+        prochainId++;
+        annonces.add(a);
+        if (a instanceof AnnoncePerdue || a instanceof AnnonceTrouvee)
+            correspondances.detecter(a, new ArrayList<>(annonces));   // BF24
+        return a;
     }
-
-    // Supprimer logiquement une annonce
-    public boolean supprimerAnnonce(int id, int auteurId) throws SQLException {
-
-        String sql = """
-                UPDATE annonce
-                SET statut = 'CLOTUREE'
-                WHERE id = ?
-                AND id_utilisateur = ?
-                """;
-
-        try (Connection cnx = getConnection();
-             PreparedStatement ps = cnx.prepareStatement(sql)) {
-
-            ps.setInt(1, id);
-            ps.setInt(2, auteurId);
-
-            return ps.executeUpdate() > 0;
-        }
+    private Annonce annonceDuConnecte(int id) {
+        Annonce a = trouver(id);
+        if (Acces.citoyen(utilisateurs).getId() != a.getAuteurId())
+            throw new IllegalStateException("Ce n'est pas votre annonce.");
+        return a;
     }
-
-    // Afficher les détails d'une annonce
-    public Annonce afficherDetails(int id) throws SQLException {
-
-        String sql = """
-                SELECT a.*, c.nom AS categorie_nom,
-                       c.description AS categorie_description
-                FROM annonce a
-                JOIN categorie c ON a.id_categorie = c.id
-                WHERE a.id = ?
-                """;
-
-        try (Connection cnx = getConnection();
-             PreparedStatement ps = cnx.prepareStatement(sql)) {
-
-            ps.setInt(1, id);
-
-            try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next()) {
-                    return convertirResultat(rs);
-                }
-            }
-        }
-
-        return null;
+    private void verifier(String titre, String description, String lieu) {
+        Acces.texte(titre, "Le titre");
+        Acces.texte(description, "La description");
+        Acces.texte(lieu, "Le lieu");
     }
-
-    // Afficher toutes les annonces
-    public List<Annonce> afficherToutesLesAnnonces() throws SQLException {
-
-        List<Annonce> annonces = new ArrayList<>();
-
-        String sql = """
-                SELECT a.*, c.nom AS categorie_nom,
-                       c.description AS categorie_description
-                FROM annonce a
-                JOIN categorie c ON a.id_categorie = c.id
-                ORDER BY a.date_publication DESC
-                """;
-
-        try (Connection cnx = getConnection();
-             PreparedStatement ps = cnx.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-
-            while (rs.next()) {
-                annonces.add(convertirResultat(rs));
-            }
-        }
-
-        return annonces;
+    private void verifierDate(Date d, String champ) {
+        if (d == null) throw new IllegalArgumentException(champ + " obligatoire.");
+        if (d.after(new Date())) throw new IllegalArgumentException(champ + " ne peut pas être dans le futur.");
     }
-
-    // Convertir une ligne SQLite en objet Java
-    private Annonce convertirResultat(ResultSet rs) throws SQLException {
-
-        int id = rs.getInt("id");
-        String titre = rs.getString("titre");
-        String description = rs.getString("description");
-        String type = rs.getString("type_annonce");
-        String lieu = rs.getString("lieu");
-
-        Date dateEvenement = rs.getDate("date_evenement");
-        Timestamp datePublicationSQL =
-                rs.getTimestamp("date_publication");
-
-        Date datePublication = datePublicationSQL != null
-                ? new Date(datePublicationSQL.getTime())
-                : null;
-
-        StatutAnnonce statut =
-                convertirStatut(rs.getString("statut"));
-
-        int auteurId = rs.getInt("id_utilisateur");
-
-        Categorie categorie = new Categorie(
-                rs.getInt("id_categorie"),
-                rs.getString("categorie_nom"),
-                rs.getString("categorie_description")
-        );
-
-        if ("PERDU".equalsIgnoreCase(type)) {
-
-            return new AnnoncePerdue(
-                    id, titre, description, lieu,
-                    datePublication, statut, categorie, auteurId,
-                    dateEvenement, lieu
-            );
-
-        } else if ("TROUVE".equalsIgnoreCase(type)) {
-
-            return new AnnonceTrouvee(
-                    id, titre, description, lieu,
-                    datePublication, statut, categorie, auteurId,
-                    dateEvenement, lieu
-            );
-        }
-
-        throw new SQLException("Type d'annonce non reconnu : " + type);
+    private boolean vide(String s) { return s == null || s.isBlank(); }
+    private boolean contient(String texte, String mot) {
+        return texte.toLowerCase().contains(mot.trim().toLowerCase());
+    }
+    // On ne cherche pas dans la description d'un objet trouvé (elle est masquée)
+    private String texteRecherche(Annonce a) {
+        return a instanceof AnnonceTrouvee ? a.getTitre() : a.getTitre() + " " + a.getDescription();
+    }
+    private Date dateEvenement(Annonce a) {
+        if (a instanceof AnnoncePerdue) return ((AnnoncePerdue) a).getDatePerte();
+        if (a instanceof AnnonceTrouvee) return ((AnnonceTrouvee) a).getDateTrouvaille();
+        return a.getDatePublication();
     }
 }
