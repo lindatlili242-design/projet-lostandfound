@@ -1,0 +1,103 @@
+package view;
+
+import javafx.geometry.Pos;
+import javafx.scene.Node;
+import javafx.scene.control.CheckBox;
+import javafx.scene.control.PasswordField;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
+
+import static view.Ui.*;
+
+final class AuthView {
+    private AuthView() {}
+
+    static Node create(Navigation nav, boolean register, boolean admin) {
+        var intro = box("auth-story", 13,
+                label(admin ? "Accès réservé" : register ? "Rejoins la communauté" : "Bon retour parmi nous", "badge"),
+                label(admin ? "Espace administration" : register ? "Aide les objets perdus à retrouver leur foyer." : "Ravi de te revoir.", "title"),
+                label(admin ? "Accède aux statistiques et à la modération des annonces." : register ? "Crée un compte pour publier des annonces et aider tes voisins."
+                        : "Consulte les annonces et publie un objet perdu ou trouvé.", "muted"),
+                picture("communaute.jpg", 228));
+        intro.setPrefWidth(365);
+        intro.setMinWidth(250);
+        intro.setAlignment(Pos.CENTER_LEFT);
+
+        var email = text("prenom@exemple.tn");
+        var password = new PasswordField();
+        password.setPromptText("Mot de passe");
+        var name = text("Nom");
+        var firstName = text("Prénom");
+        var phone = text("+216");
+        var repeated = new PasswordField();
+        repeated.setPromptText("Répète le mot de passe");
+        var consent = new CheckBox("J’accepte les conditions d’utilisation");
+        var feedback = label("", "error");
+        feedback.managedProperty().bind(feedback.textProperty().isNotEmpty());
+        var form = box("auth-form", 12,
+                label(admin ? "Connexion administrateur" : register ? "Créer ton compte" : "Connecte-toi à ton compte", "section-title"),
+                label("Les comptes de cet aperçu sont conservés pendant son exécution.", "muted"));
+        if (register) form.getChildren().addAll(row(12, field("Prénom", firstName), field("Nom", name)), field("Téléphone (facultatif)", phone));
+        form.getChildren().addAll(field("Adresse e-mail", email), field("Mot de passe", password));
+        if (register) form.getChildren().addAll(field("Confirmation", repeated), consent);
+
+        var submit = button(register ? "Créer un compte" : "Se connecter", "primary", () -> {
+            String address = email.getText().strip();
+            String secretValue = password.getText();
+
+            if (address.isEmpty() || secretValue.isBlank()) {
+                feedback.setText("Renseigne ton adresse e-mail et ton mot de passe.");
+                return;
+            }
+            if (register && (!secretValue.equals(repeated.getText()) || !consent.isSelected())) {
+                feedback.setText("Confirme ton mot de passe et accepte les conditions.");
+                return;
+            }
+
+            try {
+                if (register) {
+                    nav.users.inscrire(name.getText().strip(), firstName.getText().strip(),
+                            address, phone.getText().strip(), secretValue);
+                }
+                var account = admin ? nav.users.authentifierAdmin(address, secretValue)
+                        : nav.users.authentifier(address, secretValue);
+                if (account == null) {
+                    feedback.setText("Identifiants incorrects ou compte inactif.");
+                    password.clear();
+                    return;
+                }
+                if (!admin && account instanceof model.Admin) {
+                    nav.users.deconnecter();
+                    feedback.setText("Utilise le formulaire de connexion administrateur.");
+                    password.clear();
+                    return;
+                }
+                password.clear();
+                repeated.clear();
+                nav.afterLogin();
+            } catch (IllegalArgumentException error) {
+                feedback.setText(error.getMessage());
+            }
+        });
+        submit.setMaxWidth(Double.MAX_VALUE);
+        submit.setDefaultButton(true);
+        form.getChildren().addAll(feedback, submit);
+        if (admin) {
+            form.getChildren().add(button("Retour à la connexion citoyen", "link", () -> nav.auth(false)));
+        } else if (register) {
+            form.getChildren().add(button("Déjà un compte ? Se connecter", "link", () -> nav.auth(false)));
+        } else {
+            form.getChildren().addAll(
+                    button("Nouveau sur Lost & Found ? Créer un compte", "link", () -> nav.auth(true)),
+                    button("Connexion administrateur", "link", nav::adminLogin));
+        }
+        form.setMinWidth(280);
+        HBox.setHgrow(form, Priority.ALWAYS);
+        var card = row(0, intro, form);
+        card.getStyleClass().add("auth-card");
+        card.setMaxWidth(890);
+        var screen = page(card);
+        screen.setAlignment(Pos.TOP_CENTER);
+        return screen;
+    }
+}

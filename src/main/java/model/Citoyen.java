@@ -8,6 +8,11 @@ public class Citoyen extends Utilisateur {
 
     // Messages reçus (notifications)
     private ArrayList<String> notifications = new ArrayList<>();
+    private final ArrayList<Signalement> signalements = new ArrayList<>();
+
+    public void ajouterSignalement(Signalement signalement) {
+        signalements.add(signalement);
+    }
 
     // super(...) appelle le constructeur de la classe mère
     public Citoyen(int id, String nom, String prenom, String email,
