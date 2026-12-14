@@ -40,6 +40,11 @@ public abstract class Demande implements Serializable {
         demandeur.recevoir("Demande sur « " + annonce.getTitre() + " » : " + nouveau);
     }
 
+    protected final void changerDepuis(StatutDemande attendu, StatutDemande nouveau) {
+        if (statut != attendu) throw new IllegalStateException("La demande doit d'abord être acceptée.");
+        statut = nouveau;
+    }
+
     public int getId() { return id; }
     public Date getDateDemande() { return dateDemande; }
     public String getMessage() { return message; }

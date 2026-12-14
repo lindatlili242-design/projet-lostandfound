@@ -4,6 +4,7 @@ import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextInputDialog;
@@ -61,8 +62,8 @@ final class ReclamationsView {
                 boolean enAttente = claim.getStatut() == StatutDemande.EN_ATTENTE;
                 accept.setDisable(!enAttente);
                 refuse.setDisable(!enAttente);
-                var confirmation = button("Confirmer la restitution", "outline", () -> {});
-                confirmation.setDisable(true);
+                var confirmation = button("Confirmer la restitution", "outline", () -> confirmerRestitution(nav, claim));
+                confirmation.setDisable(claim.getStatut() != StatutDemande.ACCEPTEE);
                 var actions = flow(8, accept, refuse, confirmation);
 
         return box("panel", 12,
@@ -101,6 +102,22 @@ final class ReclamationsView {
                                 erreur(error.getMessage());
                         }
                 });
+        }
+
+        private static void confirmerRestitution(Navigation nav, DemandeRestitution claim) {
+                var dialogue = new Alert(Alert.AlertType.CONFIRMATION,
+                                "Confirmez-vous que « " + claim.getAnnonce().getTitre() + " » a été remis à son propriétaire ?",
+                                ButtonType.CANCEL, ButtonType.OK);
+                dialogue.setTitle("Confirmer la restitution");
+                dialogue.setHeaderText("Réclamation #" + claim.getId());
+                if (dialogue.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) return;
+                try {
+                        nav.demandes.confirmerRestitution(claim.getId());
+                        info("Restitution confirmée", "La demande et l'annonce ont été mises à jour.");
+                        nav.reclamations();
+                } catch (IllegalArgumentException | IllegalStateException error) {
+                        erreur(error.getMessage());
+                }
         }
 
         private static void erreur(String message) {

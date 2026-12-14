@@ -8,6 +8,15 @@ public class DemandeRestitution extends Demande {
         this.preuve = preuve;
     }
     public String getPreuve() { return preuve; }
+
+    public void restituer() {
+        if (getStatut() != StatutDemande.ACCEPTEE)
+            throw new IllegalStateException("La réclamation doit d'abord être acceptée.");
+        if (getAnnonce().getStatut() != StatutAnnonce.RESERVEE)
+            throw new IllegalStateException("L'annonce n'est pas réservée pour cette restitution.");
+        changerDepuis(StatutDemande.ACCEPTEE, StatutDemande.RESTITUEE);
+    }
+
     @Override public void refuser() {
         throw new UnsupportedOperationException("Utiliser refuser(motif)");
     }
