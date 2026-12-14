@@ -8,11 +8,13 @@ import javafx.scene.layout.BorderPane;
 import javafx.scene.layout.StackPane;
 
 import model.Admin;
+import model.AgentDepot;
 import model.Annonce;
 import model.Citoyen;
 import service.AnnonceService;
 import service.CategorieService;
 import service.CorrespondanceService;
+import service.DemandeService;
 import service.DonneesApplication;
 import service.NotificationService;
 import service.SignalementService;
@@ -25,6 +27,7 @@ final class Navigation extends BorderPane {
     final UtilisateurService users;
     final CategorieService categories;
     final AnnonceService annonces;
+    final DemandeService demandes;
     final StatistiqueService statistiques;
     final CorrespondanceService correspondances;
     final NotificationService notifications;
@@ -35,6 +38,7 @@ final class Navigation extends BorderPane {
         users = donnees.utilisateurs();
         categories = donnees.categories();
         annonces = donnees.annonces();
+        demandes = donnees.demandes();
         correspondances = donnees.correspondances();
         notifications = donnees.notifications();
         signalements = donnees.signalements();
@@ -48,6 +52,11 @@ final class Navigation extends BorderPane {
     void auth(boolean register) { show(AuthView.create(this, register, false)); }
     void adminLogin() { show(AuthView.create(this, false, true)); }
     void declaration() { citizen(() -> show(DeclarationView.create(this))); }
+    void reclamations() {
+        var account = users.getConnecte();
+        if (account instanceof Citoyen || account instanceof AgentDepot)
+            show(ReclamationsView.create(this));
+    }
     void notices() {
         if (users.getConnecte() != null) show(NotificationsView.create(this));
     }
@@ -112,6 +121,9 @@ final class Navigation extends BorderPane {
             links.getChildren().add(button("Administration", "link", this::admin));
         } else {
             links.getChildren().add(button("Publier", "link", this::declaration));
+        }
+        if (account instanceof Citoyen || account instanceof AgentDepot) {
+            links.getChildren().add(button("Réclamations", "link", this::reclamations));
         }
         if (account != null) {
             links.getChildren().add(button("Notifications (" + notifications.nombreNonLues() + ")", "link", this::notices));
