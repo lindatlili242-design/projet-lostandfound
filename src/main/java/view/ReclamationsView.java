@@ -3,10 +3,13 @@ package view;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.scene.Node;
+import javafx.scene.control.Alert;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
+import javafx.scene.control.TextInputDialog;
 import javafx.scene.layout.VBox;
 import model.DemandeRestitution;
+import model.StatutDemande;
 
 import java.text.DateFormat;
 import java.util.List;
@@ -43,7 +46,7 @@ final class ReclamationsView {
                 details.getChildren().setAll(label("Détails de la réclamation", "section-title"),
                         label("Sélectionnez une réclamation pour consulter son contenu.", "muted"));
             } else {
-                details.getChildren().setAll(detail(selected));
+                                details.getChildren().setAll(detail(nav, selected));
             }
         });
 
@@ -51,12 +54,16 @@ final class ReclamationsView {
         return page(label("Réclamations reçues", "title"), label(count, "muted"), table, details);
     }
 
-    private static Node detail(DemandeRestitution claim) {
+        private static Node detail(Navigation nav, DemandeRestitution claim) {
         var claimant = claim.getDemandeur();
-        var actions = flow(8, button("Accepter", "primary", () -> {}),
-                button("Refuser", "outline", () -> {}),
-                button("Confirmer la restitution", "outline", () -> {}));
-        actions.getChildren().forEach(action -> action.setDisable(true));
+                var accept = button("Accepter", "primary", () -> accepter(nav, claim));
+                var refuse = button("Refuser", "outline", () -> refuser(nav, claim));
+                boolean enAttente = claim.getStatut() == StatutDemande.EN_ATTENTE;
+                accept.setDisable(!enAttente);
+                refuse.setDisable(!enAttente);
+                var confirmation = button("Confirmer la restitution", "outline", () -> {});
+                confirmation.setDisable(true);
+                var actions = flow(8, accept, refuse, confirmation);
 
         return box("panel", 12,
                 row(10, label("Réclamation #" + claim.getId(), "section-title"), spacer(),
@@ -69,6 +76,36 @@ final class ReclamationsView {
                 value("Preuve de propriété", claim.getPreuve()),
                 actions);
     }
+
+        private static void accepter(Navigation nav, DemandeRestitution claim) {
+                try {
+                        nav.demandes.accepter(claim.getId());
+                        info("Réclamation acceptée", "La réclamation a été acceptée. Le citoyen en sera informé.");
+                        nav.reclamations();
+                } catch (IllegalArgumentException | IllegalStateException error) {
+                        erreur(error.getMessage());
+                }
+        }
+
+        private static void refuser(Navigation nav, DemandeRestitution claim) {
+                var dialogue = new TextInputDialog();
+                dialogue.setTitle("Refuser la réclamation");
+                dialogue.setHeaderText("Réclamation #" + claim.getId());
+                dialogue.setContentText("Motif du refus (obligatoire)");
+                dialogue.showAndWait().ifPresent(motif -> {
+                        try {
+                                nav.demandes.refuser(claim.getId(), motif);
+                                info("Réclamation refusée", "La réclamation a été refusée. Le citoyen en sera informé.");
+                                nav.reclamations();
+                        } catch (IllegalArgumentException | IllegalStateException error) {
+                                erreur(error.getMessage());
+                        }
+                });
+        }
+
+        private static void erreur(String message) {
+                new Alert(Alert.AlertType.ERROR, message).showAndWait();
+        }
 
     private static VBox value(String heading, String content) {
                 return col(5, label(heading, "caption"), label(content, "card-title"));
