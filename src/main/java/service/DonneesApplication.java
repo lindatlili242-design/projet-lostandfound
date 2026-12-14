@@ -39,6 +39,7 @@ public final class DonneesApplication implements Serializable, AutoCloseable {
             donnees.verrou = canal;
             try {
                 boolean migration = donnees.categories.ouvrirCatalogue(destination.resolveSibling("lostfound.db"));
+                donnees.demandes.ouvrirPersistanceSQLite(destination.resolveSibling("lostfound.db"));
                 if (migration && Files.exists(destination)) donnees.sauvegarder();
             } catch (SQLException erreur) {
                 throw new IOException("Impossible de charger les catégories SQLite.", erreur);

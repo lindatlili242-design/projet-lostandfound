@@ -1,6 +1,9 @@
 package service;
 
 import java.util.ArrayList;
+import java.nio.file.Path;
+import java.sql.SQLException;
+import database.RestitutionDAO;
 import model.*;
 import model.AgentDepot;
 import model.Annonce;
@@ -23,6 +26,7 @@ public class DemandeService implements java.io.Serializable {
     private final AnnonceService annonces;
     private final NotificationService notifications;
     private final ArrayList<Demande> demandes = new ArrayList<>();
+    private transient RestitutionDAO restitutions;
     private int prochainId = 1;
 
     public DemandeService(UtilisateurService utilisateurs, AnnonceService annonces,
@@ -30,6 +34,11 @@ public class DemandeService implements java.io.Serializable {
         this.utilisateurs = utilisateurs;
         this.annonces = annonces;
         this.notifications = notifications;
+    }
+
+    public void ouvrirPersistanceSQLite(Path fichier) throws SQLException {
+        restitutions = new RestitutionDAO(fichier);
+        restitutions.initialiser();
     }
 
     // ===== Créer une demande =====
@@ -100,11 +109,28 @@ public class DemandeService implements java.io.Serializable {
     public void confirmerRestitution(int demandeId) {
         Demande d = trouver(demandeId);
         verifierDroit(d);
+        if (!(d instanceof DemandeRestitution restitution))
+            throw new IllegalArgumentException("Seule une réclamation de restitution peut être finalisée.");
         if (d.getStatut() != StatutDemande.ACCEPTEE)
             throw new IllegalStateException("La demande doit d'abord être acceptée.");
-        d.getAnnonce().setStatut(StatutAnnonce.CLOTUREE);
+        if (d.getAnnonce().getStatut() != StatutAnnonce.RESERVEE)
+            throw new IllegalStateException("L'annonce doit être réservée avant sa restitution.");
+        if (annonces.trouver(d.getAnnonce().getId()) != d.getAnnonce())
+            throw new IllegalStateException("L'annonce n'appartient pas au contexte de cette demande.");
+        if (restitutions == null)
+            throw new IllegalStateException("La persistance SQLite des restitutions n'est pas initialisée.");
+        try {
+            restitutions.enregistrerRestitution(d.getId(), d.getDateDemande().getTime(),
+                    d.getAnnonce().getId(), d.getDemandeur().getId());
+        } catch (SQLException erreur) {
+            throw new IllegalStateException("Impossible d'enregistrer la restitution dans SQLite.", erreur);
+        }
+        restitution.restituer();
+        annonces.cloturerRestitution(d.getAnnonce());
         notifications.envoyer(d.getDemandeur().getId(),
-                "Remise confirmée pour « " + d.getAnnonce().getTitre() + " ».");
+                "Votre réclamation pour « " + d.getAnnonce().getTitre() + " » a été restituée.");
+        notifications.envoyer(Acces.connecte(utilisateurs).getId(),
+                "Restitution confirmée pour « " + d.getAnnonce().getTitre() + " ».");
     }
 
     public Demande trouver(int id) {
