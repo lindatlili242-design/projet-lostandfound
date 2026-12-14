@@ -76,14 +76,24 @@ public class TestAnnonces {
         DemandeRestitution rec = demandes.reclamer(trouve.getId(), "C'est mon sac", "photo + clés");
         refuse(() -> demandes.reclamer(trouve.getId(), "", "autre"), "doublon");
         DemandeDon dd = demandes.demanderDon(don.getId(), "Pour ma fille");
+        refuse(() -> demandes.accepter(rec.getId()), "demandeur non autorisé à accepter");
+        refuse(() -> demandes.refuser(rec.getId(), "preuve insuffisante"), "demandeur non autorisé à refuser");
+        users.deconnecter();
+        users.authentifier("omar@lf.tn", "motdepasse1");
+        DemandeRestitution autreRec = demandes.reclamer(trouve.getId(), "Je reconnais cet objet", "photo du reçu");
         users.deconnecter();
         users.authentifier("sara@lf.tn", "motdepasse1");
         refuse(() -> demandes.demanderDon(don.getId(), ""), "propre annonce");
-        assert demandes.recues().size() == 2;
+        assert demandes.recues().size() == 3;
         demandes.refuser(dd.getId(), "");          // refus d'un don sans motif : permis
         refuse(() -> demandes.refuser(rec.getId(), ""), "motif obligatoire pour une réclamation");
+        demandes.refuser(autreRec.getId(), "Preuve insuffisante");
+        assert autreRec.getStatut() == StatutDemande.REFUSEE;
+        assert "Preuve insuffisante".equals(autreRec.getMotifRefus());
         demandes.accepter(rec.getId());
         assert trouve.getStatut() == StatutAnnonce.RESERVEE;
+        refuse(() -> demandes.accepter(rec.getId()), "demande déjà acceptée");
+        refuse(() -> demandes.refuser(rec.getId(), "changement d'avis"), "demande déjà traitée");
         users.deconnecter();
         users.authentifier("agent@lf.tn", "motdepasse1");
         depot.receptionner(trouve.getId());
