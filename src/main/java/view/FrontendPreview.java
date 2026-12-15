@@ -15,6 +15,7 @@ import java.nio.file.Path;
 import java.util.Properties;
 
 public final class FrontendPreview {
+    private static final String SERVEUR_PAR_DEFAUT = "https://ecocity-lostandfound.onrender.com";
     public static void main(String[] args) {
         Application.launch(PreviewApplication.class, args);
     }
@@ -25,7 +26,8 @@ public final class FrontendPreview {
 
         @Override public void start(Stage stage) {
             String serveur = System.getenv("ECOCITY_SERVER_URL");
-            if (serveur != null && !serveur.isBlank()) {
+            if (serveur == null || serveur.isBlank()) serveur = SERVEUR_PAR_DEFAUT;
+            if (!"local".equalsIgnoreCase(serveur.strip())) {
                 try {
                     configurerFenetre(stage, new NavigationDistante(new ClientEcocity(serveur)));
                 } catch (IllegalArgumentException erreur) {
