@@ -14,43 +14,7 @@ final class AuthView {
 
     enum Mode { INSCRIPTION, CITOYEN, AGENT, ADMIN }
 
-    record Saisie(String nom, String prenom, String email, String telephone, String motDePasse) {}
-
-    @FunctionalInterface
-    interface Soumission {
-        void executer(Saisie saisie, javafx.scene.control.Label feedback, Runnable effacer);
-    }
-
     static Node create(Navigation nav, Mode mode) {
-        return create(mode, selected -> {
-            switch (selected) {
-                case ADMIN -> nav.adminLogin();
-                case AGENT -> nav.agentLogin();
-                case CITOYEN, INSCRIPTION -> nav.auth(selected == Mode.INSCRIPTION);
-            }
-        }, (saisie, feedback, effacer) -> {
-            try {
-                if (mode == Mode.INSCRIPTION)
-                    nav.users.inscrire(saisie.nom(), saisie.prenom(), saisie.email(), saisie.telephone(), saisie.motDePasse());
-                var account = switch (mode) {
-                    case ADMIN -> nav.users.authentifierAdmin(saisie.email(), saisie.motDePasse());
-                    case AGENT -> nav.users.authentifierAgent(saisie.email(), saisie.motDePasse());
-                    case CITOYEN, INSCRIPTION -> nav.users.authentifierCitoyen(saisie.email(), saisie.motDePasse());
-                };
-                if (account == null) {
-                    feedback.setText("Identifiants incorrects ou compte inactif.");
-                    effacer.run();
-                    return;
-                }
-                effacer.run();
-                nav.afterLogin();
-            } catch (IllegalArgumentException error) {
-                feedback.setText(error.getMessage());
-            }
-        });
-    }
-
-    static Node create(Mode mode, java.util.function.Consumer<Mode> naviguer, Soumission soumettre) {
         boolean register = mode == Mode.INSCRIPTION;
         boolean admin = mode == Mode.ADMIN;
         boolean agent = mode == Mode.AGENT;
@@ -100,24 +64,40 @@ final class AuthView {
                 return;
             }
 
-            soumettre.executer(new Saisie(name.getText().strip(), firstName.getText().strip(),
-                    address, phone.getText().strip(), secretValue), feedback, () -> {
+            try {
+                if (register) {
+                    nav.users.inscrire(name.getText().strip(), firstName.getText().strip(),
+                            address, phone.getText().strip(), secretValue);
+                }
+                var account = switch (mode) {
+                    case ADMIN -> nav.users.authentifierAdmin(address, secretValue);
+                    case AGENT -> nav.users.authentifierAgent(address, secretValue);
+                    case CITOYEN, INSCRIPTION -> nav.users.authentifierCitoyen(address, secretValue);
+                };
+                if (account == null) {
+                    feedback.setText("Identifiants incorrects ou compte inactif.");
+                    password.clear();
+                    return;
+                }
                 password.clear();
                 repeated.clear();
-            });
+                nav.afterLogin();
+            } catch (IllegalArgumentException error) {
+                feedback.setText(error.getMessage());
+            }
         });
         submit.setMaxWidth(Double.MAX_VALUE);
         submit.setDefaultButton(true);
         form.getChildren().addAll(feedback, submit);
         if (admin || agent) {
-            form.getChildren().add(button("Retour à la connexion citoyen", "link", () -> naviguer.accept(Mode.CITOYEN)));
+            form.getChildren().add(button("Retour à la connexion citoyen", "link", () -> nav.auth(false)));
         } else if (register) {
-            form.getChildren().add(button("Déjà un compte ? Se connecter", "link", () -> naviguer.accept(Mode.CITOYEN)));
+            form.getChildren().add(button("Déjà un compte ? Se connecter", "link", () -> nav.auth(false)));
         } else {
             form.getChildren().addAll(
-                    button("Nouveau sur Lost & Found ? Créer un compte", "link", () -> naviguer.accept(Mode.INSCRIPTION)),
-                    button("Connexion agent de dépôt", "link", () -> naviguer.accept(Mode.AGENT)),
-                    button("Connexion administrateur", "link", () -> naviguer.accept(Mode.ADMIN)));
+                    button("Nouveau sur Lost & Found ? Créer un compte", "link", () -> nav.auth(true)),
+                    button("Connexion agent de dépôt", "link", nav::agentLogin),
+                    button("Connexion administrateur", "link", nav::adminLogin));
         }
         form.setMinWidth(280);
         HBox.setHgrow(form, Priority.ALWAYS);

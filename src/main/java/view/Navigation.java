@@ -117,7 +117,13 @@ final class Navigation extends BorderPane {
     }
 
     void scrollTo(Node node) {
-        if (getCenter() instanceof ScrollPane scroll) Ui.scrollTo(scroll, node);
+        if (!(getCenter() instanceof ScrollPane scroll)) return;
+        var content = scroll.getContent();
+        double range = content.getLayoutBounds().getHeight() - scroll.getViewportBounds().getHeight();
+        if (range <= 0) return;
+        var top = node.localToScene(node.getBoundsInLocal()).getMinY();
+        var origin = content.localToScene(content.getBoundsInLocal()).getMinY();
+        scroll.setVvalue(Math.clamp((top - origin - 12) / range, 0, 1));
     }
 
     private void show(Node node) {
@@ -145,7 +151,14 @@ final class Navigation extends BorderPane {
             }
         }));
         links.setAlignment(Pos.CENTER_RIGHT);
-        setTop(header(account == null ? null : account.getRole(), links));
+        var logo = new javafx.scene.image.ImageView(
+                new javafx.scene.image.Image(getClass().getResource("/view/logo.png").toExternalForm(), 42, 42, true, true));
+        logo.setAccessibleText("Logo Lost and Found");
+        var header = row(12, logo, label("Lost & Found", "brand"));
+        if (account != null) header.getChildren().add(label(account.getRole(), "badge"));
+        header.getChildren().addAll(spacer(), links);
+        header.getStyleClass().add("header");
+        setTop(header);
         var frame = new StackPane(node);
         frame.setAlignment(Pos.TOP_CENTER);
         var scroll = new ScrollPane(frame);

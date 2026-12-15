@@ -1,7 +1,6 @@
 package service;
 
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
@@ -25,12 +24,10 @@ public final class DonneesApplication implements Serializable, AutoCloseable {
     private final DemandeService demandes = new DemandeService(utilisateurs, annonces, notifications);
     private SignalementService signalements;
     private DepotService depots;
-    private java.util.HashMap<String, Integer> comptesSupabase;
-    private java.util.HashMap<Integer, String> photosSupabase;
     private transient Path fichier;
     private transient FileChannel verrou;
 
-    DonneesApplication() {}
+    private DonneesApplication() {}
 
     public static DonneesApplication ouvrir(Path fichier) throws IOException {
         Path destination = fichier.toAbsolutePath().normalize();
@@ -60,11 +57,7 @@ public final class DonneesApplication implements Serializable, AutoCloseable {
 
     private static DonneesApplication lire(Path fichier) throws IOException {
         if (Files.notExists(fichier)) return new DonneesApplication();
-        return lireEtat(Files.newInputStream(fichier));
-    }
-
-    static DonneesApplication lireEtat(InputStream flux) throws IOException {
-        try (var entree = new ObjectInputStream(flux)) {
+        try (var entree = new ObjectInputStream(Files.newInputStream(fichier))) {
             entree.setObjectInputFilter(ObjectInputFilter.Config.createFilter(
                     "maxdepth=40;maxarray=5242880;service.*;model.*;java.base/java.lang.*;java.base/java.util.*;!*"));
             if (entree.readObject() instanceof DonneesApplication donnees) return donnees;
@@ -72,16 +65,6 @@ public final class DonneesApplication implements Serializable, AutoCloseable {
         } catch (ClassNotFoundException error) {
             throw new IOException("Le fichier de sauvegarde ECOCITY est incompatible.", error);
         }
-    }
-
-    void ouvrirCatalogues(Path base) throws SQLException {
-        categories.ouvrirCatalogue(base);
-        demandes.ouvrirPersistanceSQLite(base);
-    }
-
-    void ouvrirCataloguesPostgres(String url) throws SQLException {
-        categories.ouvrirCatalogue(new database.CategoriesPostgres(url));
-        demandes.ouvrirRestitutions(new database.RestitutionDAO(url));
     }
 
     public void sauvegarder() throws IOException {
@@ -99,25 +82,6 @@ public final class DonneesApplication implements Serializable, AutoCloseable {
 
     @Override public void close() throws IOException {
         if (verrou != null) verrou.close();
-    }
-
-    int compteSupabase(String identite) {
-        return comptesSupabase == null ? 0 : comptesSupabase.getOrDefault(identite, 0);
-    }
-
-    void associerCompteSupabase(String identite, int compte) {
-        if (comptesSupabase == null) comptesSupabase = new java.util.HashMap<>();
-        comptesSupabase.put(identite, compte);
-    }
-
-    String photoSupabase(int annonce) {
-        return photosSupabase == null ? null : photosSupabase.get(annonce);
-    }
-
-    void associerPhotoSupabase(int annonce, String cle) {
-        if (photosSupabase == null) photosSupabase = new java.util.HashMap<>();
-        photosSupabase.put(annonce, cle);
-        annonces.retirerPhotoLocale(annonce);
     }
 
     public UtilisateurService utilisateurs() { return utilisateurs; }

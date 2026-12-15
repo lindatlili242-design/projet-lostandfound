@@ -22,11 +22,7 @@ public class CategorieService implements java.io.Serializable {
     private transient CategoriesSqlite stockage;
 
     boolean ouvrirCatalogue(Path fichier) throws SQLException {
-        return ouvrirCatalogue(new CategoriesSqlite(fichier));
-    }
-
-    boolean ouvrirCatalogue(CategoriesSqlite catalogueSource) throws SQLException {
-        stockage = catalogueSource;
+        stockage = new CategoriesSqlite(fichier);
         stockage.initialiser();
         var lignes = stockage.lister();
         var ids = new HashMap<Integer, Integer>();

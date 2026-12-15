@@ -8,11 +8,7 @@ public final class RestitutionDAO {
     private final String url;
 
     public RestitutionDAO(Path fichier) {
-        this("jdbc:sqlite:" + fichier.toAbsolutePath().normalize());
-    }
-
-    public RestitutionDAO(String url) {
-        this.url = url;
+        url = "jdbc:sqlite:" + fichier.toAbsolutePath().normalize();
     }
 
     public void initialiser() throws SQLException {
@@ -21,12 +17,12 @@ public final class RestitutionDAO {
             commande.execute("""
                     CREATE TABLE IF NOT EXISTS ecocity_bf09_restitution (
                         id_demande INTEGER NOT NULL,
-                        date_demande_ms BIGINT NOT NULL,
+                        date_demande_ms INTEGER NOT NULL,
                         id_annonce INTEGER NOT NULL,
                         id_demandeur INTEGER NOT NULL,
                         statut_demande TEXT NOT NULL CHECK (statut_demande = 'RESTITUEE'),
                         statut_annonce TEXT NOT NULL CHECK (statut_annonce = 'CLOTUREE'),
-                        date_confirmation_ms BIGINT NOT NULL,
+                        date_confirmation_ms INTEGER NOT NULL,
                         PRIMARY KEY (id_demande, date_demande_ms, id_annonce, id_demandeur)
                     )
                     """);

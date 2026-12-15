@@ -1,7 +1,0 @@
-*
-!pom.xml
-!src/
-!src/**
-!Dockerfile
-!supabase/
-!supabase/prod-ca-2021.crt
