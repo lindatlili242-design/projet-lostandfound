@@ -97,6 +97,7 @@ final class AdminView {
         var contacts = AdminContactsView.create(nav.users);
         var categories = categories(nav);
         var reports = reports(nav);
+        var depots = DepotView.admin(nav);
         var menu = box("admin-menu", 14, label("Lost & Found", "admin-brand"), label("Administration", "admin-tag"),
                 button("Vue d’ensemble", "admin-action", nav::admin),
                 button("Modération", "admin-action", () -> nav.scrollTo(review)),
@@ -105,9 +106,10 @@ final class AdminView {
                 button("Coordonnées", "admin-action", () -> nav.scrollTo(contacts)),
                 button("Catégories", "admin-action", () -> nav.scrollTo(categories)),
                 button("Signalements", "admin-action", () -> nav.scrollTo(reports)),
+                button("Points de dépôt", "admin-action", () -> nav.scrollTo(depots)),
                 button("Voir le site", "admin-action", nav::dashboard));
         menu.setMinWidth(160);
-        var content = col(18, label("Supervision & Statistiques", "title"), overview, charts, review, accounts, contacts, categories, reports);
+        var content = col(18, label("Supervision & Statistiques", "title"), overview, charts, review, accounts, contacts, categories, reports, depots);
         HBox.setHgrow(content, Priority.ALWAYS);
         var layout = row(18, menu, content);
         layout.setAlignment(javafx.geometry.Pos.TOP_LEFT);
@@ -184,6 +186,8 @@ final class AdminView {
         table.getColumns().add(column("Annonce", report -> report.getAnnonce().getTitre()));
         table.getColumns().add(column("Motif", Signalement::getMotif));
         table.getColumns().add(column("Statut", report -> "TRAITE".equals(report.getStatut()) ? "Traité" : "En attente"));
+        table.getColumns().add(column("Traité par", report -> report.getAdministrateur() == null ? ""
+                : report.getAdministrateur().getPrenom() + " " + report.getAdministrateur().getNom()));
         table.setPlaceholder(label("Aucun signalement.", "muted"));
         table.setPrefHeight(200);
         table.getItems().setAll(nav.signalements.lister());

@@ -9,6 +9,8 @@ import javafx.scene.layout.Priority;
 import javafx.stage.FileChooser;
 import java.nio.file.Path;
 import model.Annonce;
+import model.PointDepot;
+import javafx.util.StringConverter;
 
 import java.util.Date;
 import java.time.LocalDate;
@@ -50,6 +52,18 @@ final class DeclarationView {
         extraLabel.setLabelFor(extra);
         extra.setMaxWidth(Double.MAX_VALUE);
         var extraField = col(6, extraLabel, extra);
+        var depot = choice("Sélectionne un point de dépôt", nav.depots.pointsDisponibles());
+        depot.setConverter(new StringConverter<PointDepot>() {
+            @Override public String toString(PointDepot point) {
+                return point == null ? "" : point.getNom() + " · " + point.getAdresse();
+            }
+            @Override public PointDepot fromString(String texte) { return null; }
+        });
+        var depotField = col(6, field("Point de dépôt (facultatif)", depot),
+                depot.getItems().isEmpty() ? label("Aucun point de dépôt disponible.", "muted")
+                        : button("Effacer le choix", "link", () -> depot.setValue(null)));
+        depotField.managedProperty().bind(depotField.visibleProperty());
+        depotField.setVisible(false);
         var feedback = label("", "error");
         feedback.managedProperty().bind(feedback.textProperty().isNotEmpty());
         dateField.managedProperty().bind(dateField.visibleProperty());
@@ -80,6 +94,7 @@ final class DeclarationView {
             boolean dated = "Perdu".equals(type) || "Trouvé".equals(type);
             dateField.setVisible(dated);
             photoField.setVisible(dated);
+            depotField.setVisible("Trouvé".equals(type) || "Don".equals(type));
             dateLabel.setText("Perdu".equals(type) ? "Date de perte" : "Date de trouvaille");
             extraField.setVisible(!dated);
             extraLabel.setText("Don".equals(type) ? "État de l’objet" : "Objet souhaité");
@@ -87,7 +102,7 @@ final class DeclarationView {
         });
         var content = box("panel", 15, label("Informations de l’annonce", "section-title"),
                 row(12, field("Titre de l’annonce", title), field("Catégorie", category)),
-                field("Description", description), row(12, dateField, field("Lieu", location)), extraField, photoField, feedback);
+                field("Description", description), row(12, dateField, field("Lieu", location)), extraField, photoField, depotField, feedback);
         var publish = button("Publier l’annonce", "primary", () -> {
             if (category.getValue() == null) {
                 feedback.setText("Choisis une catégorie.");
@@ -100,8 +115,8 @@ final class DeclarationView {
             try {
                 Annonce item = switch (kind) {
                     case "Perdu" -> nav.annonces.publierPerdu(title.getText(), description.getText(), id, eventDate, location.getText(), photo.get());
-                    case "Trouvé" -> nav.annonces.publierTrouve(title.getText(), description.getText(), id, eventDate, location.getText(), photo.get());
-                    case "Don" -> nav.annonces.publierDon(title.getText(), description.getText(), id, location.getText(), extra.getText());
+                    case "Trouvé" -> nav.depots.publierTrouve(title.getText(), description.getText(), id, eventDate, location.getText(), photo.get(), depot.getValue());
+                    case "Don" -> nav.depots.publierDon(title.getText(), description.getText(), id, location.getText(), extra.getText(), depot.getValue());
                     default -> nav.annonces.publierEchange(title.getText(), description.getText(), id, location.getText(), extra.getText());
                 };
                 nav.annoncePubliee(item);

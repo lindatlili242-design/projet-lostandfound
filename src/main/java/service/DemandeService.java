@@ -102,7 +102,11 @@ public class DemandeService implements java.io.Serializable {
         verifierDroit(d);
         if (d.getStatut() != StatutDemande.ACCEPTEE)
             throw new IllegalStateException("La demande doit d'abord être acceptée.");
-        d.getAnnonce().setStatut(StatutAnnonce.CLOTUREE);
+        if (d instanceof DemandeRestitution) Acces.agent(utilisateurs);
+        if (d.getAnnonce().getStatut() != StatutAnnonce.RESERVEE
+                || !annonces.liste().contains(d.getAnnonce()))
+            throw new IllegalStateException("La remise ne peut plus être confirmée.");
+        annonces.cloturerAnnonce(d.getAnnonce());
         notifications.envoyer(d.getDemandeur().getId(),
                 "Remise confirmée pour « " + d.getAnnonce().getTitre() + " ».");
     }
@@ -122,6 +126,24 @@ public class DemandeService implements java.io.Serializable {
     private <T extends Annonce> T cible(int annonceId, Class<T> type, String erreurType, Citoyen demandeur) {
         Annonce a = annonces.trouver(annonceId);
         if (!type.isInstance(a)) throw new IllegalArgumentException(erreurType);
+        verifierEligibilite(a, demandeur);
+        return type.cast(a);
+    }
+
+    public boolean peutDemander(Annonce annonce) {
+        if (!(annonce instanceof AnnonceTrouvee || annonce instanceof OffreDon || annonce instanceof OffreEchange))
+            return false;
+        if (utilisateurs.getConnecte() == null) return annonce.getStatut() == StatutAnnonce.DISPONIBLE;
+        if (!(utilisateurs.getConnecte() instanceof Citoyen citoyen)) return false;
+        try {
+            verifierEligibilite(annonce, citoyen);
+            return true;
+        } catch (IllegalStateException erreur) {
+            return false;
+        }
+    }
+
+    private void verifierEligibilite(Annonce a, Citoyen demandeur) {
         if (a.getStatut() != StatutAnnonce.DISPONIBLE)
             throw new IllegalStateException("Cette annonce n'est plus disponible.");
         if (a.getAuteurId() == demandeur.getId())
@@ -129,7 +151,6 @@ public class DemandeService implements java.io.Serializable {
         for (Demande d : demandes)
             if (d.getAnnonce() == a && d.getDemandeur() == demandeur && d.getStatut() == StatutDemande.EN_ATTENTE)
                 throw new IllegalStateException("Vous avez déjà une demande en attente sur cette annonce.");
-        return type.cast(a);
     }
     private <T extends Demande> T enregistrer(T d, Annonce a) {
         prochainId++;

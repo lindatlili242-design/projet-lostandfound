@@ -15,6 +15,7 @@ public abstract class Annonce implements IPubliable, Serializable {
     protected StatutAnnonce statut;
     protected Categorie categorie;
     protected int auteurId;
+    private PointDepot pointDepotPrevu;
     private final java.util.ArrayList<Signalement> signalements = new java.util.ArrayList<>();
 
     public void ajouterSignalement(Signalement signalement) {
@@ -43,6 +44,9 @@ public abstract class Annonce implements IPubliable, Serializable {
     public StatutAnnonce getStatut() { return statut; }
     public Categorie getCategorie() { return categorie; }
     public int getAuteurId() { return auteurId; }
+
+    public PointDepot getPointDepotPrevu() { return pointDepotPrevu; }
+    public void setPointDepotPrevu(PointDepot point) { pointDepotPrevu = point; }
 
     // Setters
     public void setId(int id) { this.id = id; }

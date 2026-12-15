@@ -52,3 +52,10 @@ fermeture normale de l'application.
 - lindatlili242-design
 - tasnymabbes2025-debug
 - ghassenmallouli5-ship-it
+## Parcours et règles de la version actuelle
+
+- **Publication.** JavaFX appelle les services depuis les vues. Une publication valide apparaît immédiatement avec le statut `DISPONIBLE`. La validation administrative est réservée aux annonces déjà au statut `EN_ATTENTE`, que le catalogue public masque. Une notification de correspondance est envoyée seulement si Smart Match détecte une paire.
+- **Restitution.** Dans Administration, ajouter un point de dépôt puis créer un compte agent associé. L’agent réceptionne l’objet dans **Dépôt**. Après acceptation d’une réclamation, l’agent du point concerné confirme la remise dans **Réclamations**. Une confirmation clôture l’annonce et retire les correspondances associées. Depuis 90 jours, un objet déposé et non réclamé peut être orienté par l’agent de son point.
+- **BNF4.** Une fermeture normale sauvegarde les comptes, annonces, photos, demandes, correspondances, notifications et dépôts dans `ecocity-data.ser`. Les catégories sont enregistrées dans SQLite. Le message affiché à la publication confirme l’ajout à la session.
+- **BNF7.** Seul un administrateur actif peut consulter les coordonnées du citoyen.
+- **Correspondance avec le modèle.** Le rôle administrateur est représenté par `Admin`. Les opérations de gestion sont dans les services. Les associations vers l’auteur d’une annonce et le destinataire d’une notification utilisent leurs identifiants. Le statut `RESERVEE` indique qu’une demande a été acceptée. Dans le calcul Smart Match, le nom et la description alimentent ensemble le critère des mots-clés.
