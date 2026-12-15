@@ -1,6 +1,9 @@
 package service;
 
 import java.util.ArrayList;
+import java.nio.file.Path;
+import java.sql.SQLException;
+import database.RestitutionDAO;
 import model.*;
 import model.AgentDepot;
 import model.Annonce;
@@ -23,6 +26,7 @@ public class DemandeService implements java.io.Serializable {
     private final AnnonceService annonces;
     private final NotificationService notifications;
     private final ArrayList<Demande> demandes = new ArrayList<>();
+    private transient RestitutionDAO restitutions;
     private int prochainId = 1;
 
     public DemandeService(UtilisateurService utilisateurs, AnnonceService annonces,
@@ -30,6 +34,11 @@ public class DemandeService implements java.io.Serializable {
         this.utilisateurs = utilisateurs;
         this.annonces = annonces;
         this.notifications = notifications;
+    }
+
+    public void ouvrirPersistanceSQLite(Path fichier) throws SQLException {
+        restitutions = new RestitutionDAO(fichier);
+        restitutions.initialiser();
     }
 
     // ===== Créer une demande =====
@@ -102,13 +111,31 @@ public class DemandeService implements java.io.Serializable {
         verifierDroit(d);
         if (d.getStatut() != StatutDemande.ACCEPTEE)
             throw new IllegalStateException("La demande doit d'abord être acceptée.");
-        if (d instanceof DemandeRestitution) Acces.agent(utilisateurs);
         if (d.getAnnonce().getStatut() != StatutAnnonce.RESERVEE
                 || !annonces.liste().contains(d.getAnnonce()))
             throw new IllegalStateException("La remise ne peut plus être confirmée.");
-        annonces.cloturerAnnonce(d.getAnnonce());
-        notifications.envoyer(d.getDemandeur().getId(),
-                "Remise confirmée pour « " + d.getAnnonce().getTitre() + " ».");
+
+        if (d instanceof DemandeRestitution restitution) {
+            var agent = Acces.agent(utilisateurs);
+            if (restitutions == null)
+                throw new IllegalStateException("La persistance SQLite des restitutions n'est pas initialisée.");
+            try {
+                restitutions.enregistrerRestitution(d.getId(), d.getDateDemande().getTime(),
+                        d.getAnnonce().getId(), d.getDemandeur().getId());
+            } catch (SQLException erreur) {
+                throw new IllegalStateException("Impossible d'enregistrer la restitution dans SQLite.", erreur);
+            }
+            restitution.restituer();
+            annonces.cloturerRestitution(d.getAnnonce());
+            notifications.envoyer(d.getDemandeur().getId(),
+                    "Votre réclamation pour « " + d.getAnnonce().getTitre() + " » a été restituée.");
+            notifications.envoyer(agent.getId(),
+                    "Restitution confirmée pour « " + d.getAnnonce().getTitre() + " ».");
+        } else {
+            annonces.cloturerAnnonce(d.getAnnonce());
+            notifications.envoyer(d.getDemandeur().getId(),
+                    "Remise confirmée pour « " + d.getAnnonce().getTitre() + " ».");
+        }
     }
 
     public Demande trouver(int id) {

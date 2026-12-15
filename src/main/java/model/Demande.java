@@ -4,6 +4,7 @@ import java.io.Serializable;
 import java.util.Date;
 
 public abstract class Demande implements Serializable {
+    private static final long serialVersionUID = 326873281061843570L;
     private final int id;
     private final Date dateDemande = new Date();
     private final String message;
@@ -38,6 +39,11 @@ public abstract class Demande implements Serializable {
         if (statut != StatutDemande.EN_ATTENTE) throw new IllegalStateException("Demande déjà traitée");
         statut = nouveau;
         demandeur.recevoir("Demande sur « " + annonce.getTitre() + " » : " + nouveau);
+    }
+
+    protected final void changerDepuis(StatutDemande attendu, StatutDemande nouveau) {
+        if (statut != attendu) throw new IllegalStateException("La demande doit d'abord être acceptée.");
+        statut = nouveau;
     }
 
     public int getId() { return id; }
