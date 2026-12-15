@@ -49,7 +49,7 @@ public class SignalementService implements java.io.Serializable {
     }
     // BF22 / BF27 : traiter un signalement, en supprimant l'annonce si elle n'est pas conforme
     public void traiter(int signalementId, boolean supprimerAnnonce) {
-        Acces.admin(utilisateurs);
+        Admin admin = Acces.admin(utilisateurs);
         Signalement s = trouver(signalementId);
         if (s.getStatut().equals("TRAITE")) throw new IllegalStateException("Signalement déjà traité.");
         Annonce a = s.getAnnonce();
@@ -57,7 +57,7 @@ public class SignalementService implements java.io.Serializable {
             annonces.supprimer(a.getId());
             notifications.envoyer(a.getAuteurId(), "Votre annonce « " + a.getTitre() + " » a été supprimée (non conforme).");
         }
-        s.traiter();
+        s.traiter(admin);
         notifications.envoyer(s.getCreateur().getId(), "Votre signalement a été traité.");
     }
     private Signalement trouver(int id) {

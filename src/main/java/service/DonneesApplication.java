@@ -23,6 +23,7 @@ public final class DonneesApplication implements Serializable, AutoCloseable {
     private final AnnonceService annonces = new AnnonceService(utilisateurs, categories, correspondances);
     private final DemandeService demandes = new DemandeService(utilisateurs, annonces, notifications);
     private SignalementService signalements;
+    private DepotService depots;
     private transient Path fichier;
     private transient FileChannel verrou;
 
@@ -89,6 +90,11 @@ public final class DonneesApplication implements Serializable, AutoCloseable {
     public DemandeService demandes() { return demandes; }
     public CorrespondanceService correspondances() { return correspondances; }
     public NotificationService notifications() { return notifications; }
+
+    public DepotService depots() {
+        if (depots == null) depots = new DepotService(utilisateurs, annonces, demandes, categories, notifications);
+        return depots;
+    }
 
     public SignalementService signalements() {
         if (signalements == null) signalements = new SignalementService(utilisateurs, annonces, notifications);

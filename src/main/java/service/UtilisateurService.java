@@ -57,17 +57,25 @@ public class UtilisateurService implements java.io.Serializable {
 
     // BF04 : connexion. Retourne l'utilisateur, ou null si les infos sont fausses
     public Utilisateur authentifier(String email, String motDePasse) {
-        return authentifier(email, motDePasse, false);
+        return authentifier(email, motDePasse, Utilisateur.class);
     }
 
     public Admin authentifierAdmin(String email, String motDePasse) {
-        return (Admin) authentifier(email, motDePasse, true);
+        return (Admin) authentifier(email, motDePasse, Admin.class);
     }
 
-    private Utilisateur authentifier(String email, String motDePasse, boolean adminSeulement) {
+    public Citoyen authentifierCitoyen(String email, String motDePasse) {
+        return (Citoyen) authentifier(email, motDePasse, Citoyen.class);
+    }
+
+    public AgentDepot authentifierAgent(String email, String motDePasse) {
+        return (AgentDepot) authentifier(email, motDePasse, AgentDepot.class);
+    }
+
+    private Utilisateur authentifier(String email, String motDePasse, Class<? extends Utilisateur> role) {
         deconnecter();
         for (Utilisateur u : utilisateurs) {
-            if (adminSeulement && !(u instanceof Admin)) continue;
+            if (!role.isInstance(u)) continue;
             if (u.isActif() && u.getEmail().equals(email) && MotDePasse.verifier(motDePasse, u.getMotDePasse())) {
                 if (MotDePasse.estAncienne(u.getMotDePasse())) u.actualiserEmpreinte(MotDePasse.hacher(motDePasse));
                 connecte = u;
