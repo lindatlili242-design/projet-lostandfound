@@ -15,6 +15,7 @@ import service.AnnonceService;
 import service.CategorieService;
 import service.CorrespondanceService;
 import service.DemandeService;
+import service.DepotService;
 import service.DonneesApplication;
 import service.NotificationService;
 import service.SignalementService;
@@ -28,6 +29,7 @@ final class Navigation extends BorderPane {
     final CategorieService categories;
     final AnnonceService annonces;
     final DemandeService demandes;
+    final DepotService depots;
     final StatistiqueService statistiques;
     final CorrespondanceService correspondances;
     final NotificationService notifications;
@@ -39,6 +41,7 @@ final class Navigation extends BorderPane {
         categories = donnees.categories();
         annonces = donnees.annonces();
         demandes = donnees.demandes();
+        depots = donnees.depots();
         correspondances = donnees.correspondances();
         notifications = donnees.notifications();
         signalements = donnees.signalements();
@@ -49,9 +52,17 @@ final class Navigation extends BorderPane {
     void dashboard() { show(DashboardView.create(this)); }
     void details(Annonce listing) { show(DashboardView.details(this, listing, false)); }
     void annoncePubliee(Annonce annonce) { show(DashboardView.details(this, annonce, true)); }
-    void auth(boolean register) { show(AuthView.create(this, register, false)); }
-    void adminLogin() { show(AuthView.create(this, false, true)); }
+    void auth(boolean register) { show(AuthView.create(this, register ? AuthView.Mode.INSCRIPTION : AuthView.Mode.CITOYEN)); }
+    void adminLogin() { show(AuthView.create(this, AuthView.Mode.ADMIN)); }
+    void agentLogin() { show(AuthView.create(this, AuthView.Mode.AGENT)); }
     void declaration() { citizen(() -> show(DeclarationView.create(this))); }
+    void mesAnnonces() { citizen(() -> show(DashboardView.mesAnnonces(this))); }
+    void demander(Annonce annonce) { citizen(() -> show(ReclamationsView.formulaire(this, annonce))); }
+
+    void depots() {
+        if (users.getConnecte() instanceof AgentDepot) show(DepotView.agent(this));
+    }
+
     void reclamations() {
         var account = users.getConnecte();
         if (account instanceof Citoyen || account instanceof AgentDepot)
@@ -91,6 +102,7 @@ final class Navigation extends BorderPane {
         afterAuth = null;
         var account = users.getConnecte();
         if (account instanceof Admin) admin();
+        else if (account instanceof AgentDepot) depots();
         else if (next != null && account instanceof Citoyen) next.run();
         else dashboard();
     }
@@ -119,6 +131,8 @@ final class Navigation extends BorderPane {
         var links = row(6, button("Annonces", "link", () -> { afterAuth = null; dashboard(); }));
         if (account instanceof Admin) {
             links.getChildren().add(button("Administration", "link", this::admin));
+        } else if (account instanceof AgentDepot) {
+            links.getChildren().add(button("Dépôt", "link", this::depots));
         } else {
             links.getChildren().add(button("Publier", "link", this::declaration));
         }

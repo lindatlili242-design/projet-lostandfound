@@ -4,6 +4,8 @@ import java.io.Serializable;
 import java.util.Date;
 
 public class Signalement implements Serializable {
+    private static final long serialVersionUID = 1276798187096381475L;
+    private Admin administrateur;
     private final int id;
     private final String motif;
     private final Date dateSignalement = new Date();
@@ -20,6 +22,11 @@ public class Signalement implements Serializable {
         annonce.ajouterSignalement(this);
     }
     public void traiter() { statut = "TRAITE"; }
+    public void traiter(Admin auteur) {
+        administrateur = auteur;
+        traiter();
+    }
+    public Admin getAdministrateur() { return administrateur; }
     public int getId() { return id; }
     public String getMotif() { return motif; }
     public Date getDateSignalement() { return dateSignalement; }
