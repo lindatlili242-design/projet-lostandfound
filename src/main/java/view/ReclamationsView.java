@@ -4,6 +4,7 @@ import javafx.beans.property.ReadOnlyStringWrapper;
 import javafx.collections.FXCollections;
 import javafx.scene.Node;
 import javafx.scene.control.Alert;
+import javafx.scene.control.ButtonType;
 import javafx.scene.control.TableColumn;
 import javafx.scene.control.TableView;
 import javafx.scene.control.TextInputDialog;
@@ -107,15 +108,9 @@ final class ReclamationsView {
             actions.getChildren().add(annuler);
         } else {
             actions.getChildren().addAll(accept, refuse);
-            if (claim instanceof DemandeRestitution && nav.users.getConnecte() instanceof AgentDepot) {
-                var remettre = button("Confirmer la restitution", "outline", () -> {
-                    try {
-                        nav.depots.confirmerRemise(claim.getId());
-                        nav.reclamations();
-                    } catch (IllegalArgumentException | IllegalStateException error) {
-                        erreur(error.getMessage());
-                    }
-                });
+            if (claim instanceof DemandeRestitution restitution && nav.users.getConnecte() instanceof AgentDepot) {
+                var remettre = button("Confirmer la restitution", "outline",
+                        () -> confirmerRestitution(nav, restitution));
                 remettre.setDisable(claim.getStatut() != StatutDemande.ACCEPTEE
                         || claim.getAnnonce().getStatut() != StatutAnnonce.RESERVEE);
                 actions.getChildren().add(remettre);
@@ -172,6 +167,22 @@ final class ReclamationsView {
                                 erreur(error.getMessage());
                         }
                 });
+        }
+
+        private static void confirmerRestitution(Navigation nav, DemandeRestitution claim) {
+                var dialogue = new Alert(Alert.AlertType.CONFIRMATION,
+                                "Confirmez-vous que « " + claim.getAnnonce().getTitre() + " » a été remis à son propriétaire ?",
+                                ButtonType.CANCEL, ButtonType.OK);
+                dialogue.setTitle("Confirmer la restitution");
+                dialogue.setHeaderText("Réclamation #" + claim.getId());
+                if (dialogue.showAndWait().orElse(ButtonType.CANCEL) != ButtonType.OK) return;
+                try {
+                        nav.depots.confirmerRemise(claim.getId());
+                        info("Restitution confirmée", "La demande et l'annonce ont été mises à jour.");
+                        nav.reclamations();
+                } catch (IllegalArgumentException | IllegalStateException error) {
+                        erreur(error.getMessage());
+                }
         }
 
         private static void erreur(String message) {

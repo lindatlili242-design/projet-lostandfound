@@ -1,5 +1,8 @@
 package org.example;
 
+import database.RestitutionDAO;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Date;
 import model.*;
 import model.AnnoncePerdue;
@@ -24,13 +27,16 @@ public class TestAnnonces {
         catch (IllegalStateException | IllegalArgumentException e) { System.out.println("OK refus -> " + e.getMessage()); }
     }
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         UtilisateurService users = new UtilisateurService();
         NotificationService notifs = new NotificationService(users);
         CategorieService cats = new CategorieService(users);
         CorrespondanceService corr = new CorrespondanceService(users, notifs);
         AnnonceService annonces = new AnnonceService(users, cats, corr);
         DemandeService demandes = new DemandeService(users, annonces, notifs);
+        Path restitutionDb = Files.createTempFile("ecocity-bf09-", ".db");
+        restitutionDb.toFile().deleteOnExit();
+        demandes.ouvrirPersistanceSQLite(restitutionDb);
         DepotService depot = new DepotService(users, annonces, demandes, cats, notifs);
         SignalementService signalements = new SignalementService(users, annonces, notifs);
         StatistiqueService stats = new StatistiqueService(users, annonces);
@@ -90,16 +96,31 @@ public class TestAnnonces {
         demandes.refuser(autreRec.getId(), "Preuve insuffisante");
         assert autreRec.getStatut() == StatutDemande.REFUSEE;
         assert "Preuve insuffisante".equals(autreRec.getMotifRefus());
+        refuse(() -> demandes.confirmerRestitution(rec.getId()), "demande en attente");
+        refuse(() -> demandes.confirmerRestitution(autreRec.getId()), "demande refusée");
         demandes.accepter(rec.getId());
         assert trouve.getStatut() == StatutAnnonce.RESERVEE;
         refuse(() -> demandes.accepter(rec.getId()), "demande déjà acceptée");
         refuse(() -> demandes.refuser(rec.getId(), "changement d'avis"), "demande déjà traitée");
         users.deconnecter();
+        users.authentifier("ali@lf.tn", "motdepasse1");
+        refuse(() -> demandes.confirmerRestitution(rec.getId()), "demandeur non autorisé à restituer");
+        users.deconnecter();
         users.authentifier("agent@lf.tn", "motdepasse1");
         depot.receptionner(trouve.getId());
         demandes.confirmerRestitution(rec.getId());
+        assert rec.getStatut() == StatutDemande.RESTITUEE;
         assert trouve.getStatut() == StatutAnnonce.CLOTUREE;
+        assert new RestitutionDAO(restitutionDb).restitutionEnregistree(rec.getId(),
+            rec.getDateDemande().getTime(), trouve.getId(), rec.getDemandeur().getId());
+        assert notifs.mesNotifications().stream()
+            .anyMatch(notification -> notification.getContenu().contains("Restitution confirmée"));
+        refuse(() -> demandes.confirmerRestitution(rec.getId()), "restitution déjà confirmée");
         System.out.println("Point de dépôt : " + depot.pointDe(trouve.getId()));
+        users.deconnecter();
+        users.authentifier("ali@lf.tn", "motdepasse1");
+        assert notifs.mesNotifications().stream()
+            .anyMatch(notification -> notification.getContenu().contains("a été restituée"));
         users.deconnecter();
 
         // Objet non réclamé depuis plus de 90 jours

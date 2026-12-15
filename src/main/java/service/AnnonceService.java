@@ -178,6 +178,14 @@ public class AnnonceService implements java.io.Serializable {
         correspondances.retirer(annonce);
     }
 
+    void cloturerRestitution(Annonce annonce) {
+        if (trouver(annonce.getId()) != annonce)
+            throw new IllegalArgumentException("Cette annonce n'appartient pas à ce contexte.");
+        if (annonce.getStatut() != StatutAnnonce.RESERVEE)
+            throw new IllegalStateException("L'annonce doit être réservée avant sa restitution.");
+        cloturerAnnonce(annonce);
+    }
+
     // ===== Administration (BF22) =====
 
     public ArrayList<Annonce> listerTout() {
