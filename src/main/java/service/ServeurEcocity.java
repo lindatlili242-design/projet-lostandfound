@@ -78,7 +78,20 @@ public final class ServeurEcocity {
                 System.getenv("ECOCITY_SUPABASE_PUBLISHABLE_KEY"), System.getenv("ECOCITY_SUPABASE_SECRET_KEY"));
         var application = new ServeurEcocity(base, supabase);
         var serveur = HttpServer.create(new InetSocketAddress("0.0.0.0", port), 64);
-        serveur.createContext("/", application::traiter);
+        serveur.setExecutor(java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor());
+        serveur.createContext("/health", requete -> {
+            try (requete) {
+                envoyer(requete, "/health".equals(requete.getRequestURI().getPath()) ? 200 : 404,
+                        new Protocole.Texte("OK"));
+            }
+        });
+        serveur.createContext("/", requete -> {
+            if ("/".equals(requete.getRequestURI().getPath())) {
+                try (requete) { envoyer(requete, 200, new Protocole.Texte("ECOCITY")); }
+            } else {
+                application.traiter(requete);
+            }
+        });
         serveur.start();
         System.out.println("ECOCITY écoute sur le port " + serveur.getAddress().getPort());
     }
@@ -86,10 +99,6 @@ public final class ServeurEcocity {
     private synchronized void traiter(HttpExchange requete) throws IOException {
         try (requete) {
             try {
-                if ("GET".equals(requete.getRequestMethod()) && "/health".equals(requete.getRequestURI().getPath())) {
-                    envoyer(requete, 200, new Protocole.Texte("OK"));
-                    return;
-                }
                 try (var donnees = base.charger()) {
                     String jeton = jeton(requete);
                     Instant maintenant = Instant.now();

@@ -12,6 +12,6 @@ WORKDIR /app
 COPY --from=build /build/target/classes /app/classes
 COPY supabase/prod-ca-2021.crt /app/prod-ca-2021.crt
 COPY --from=build /build/target/serveur-lib /app/lib
-ENV PORT=8080 ECOCITY_SERVER_DIR=/app/data-serveur
-EXPOSE 8080
+ENV PORT=10000 ECOCITY_SERVER_DIR=/app/data-serveur
+EXPOSE 10000
 CMD ["java", "--enable-native-access=ALL-UNNAMED", "-Djava.net.preferIPv4Stack=true", "-cp", "/app/classes:/app/lib/*", "service.ServeurEcocity"]
