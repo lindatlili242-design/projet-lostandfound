@@ -225,6 +225,10 @@ public class AnnonceService implements java.io.Serializable {
     // La vraie liste (pas une copie) : utilisée par le tableau de bord
     ArrayList<Annonce> liste() { return annonces; }
 
+    void retirerPhotoLocale(int annonceId) {
+        photos.remove(annonceId);
+    }
+
     public byte[] photo(int annonceId) {
         Annonce annonce = trouver(annonceId);
         Utilisateur utilisateur = utilisateurs.getConnecte();
