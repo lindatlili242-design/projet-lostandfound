@@ -8,6 +8,7 @@ import javafx.scene.layout.Priority;
 import model.Annonce;
 import model.Categorie;
 import model.Citoyen;
+import model.StatutAnnonce;
 
 import java.text.DateFormat;
 import java.time.LocalDate;
@@ -96,7 +97,8 @@ final class DashboardView {
         }
         var heading = row(10, label("Annonces actives", "section-title"), spacer(), count);
         if (nav.users.getConnecte() instanceof Citoyen) {
-            heading.getChildren().add(button("Smart Match", "outline", nav::correspondances));
+            heading.getChildren().addAll(button("Mes annonces", "outline", nav::mesAnnonces),
+                    button("Smart Match", "outline", nav::correspondances));
         }
         page.getChildren().add(col(12, heading, results));
         return page;
@@ -108,6 +110,7 @@ final class DashboardView {
                         + DateFormat.getDateInstance().format(item.getDatePublication()), "muted"),
                 label(item.getCategorie().getNom(), "muted"),
                 button("Voir les détails", "primary", () -> nav.details(item)));
+        ajouterIndicationDepot(nav, item, card);
         ajouterPhoto(nav, item, card, 140);
         card.setPrefWidth(246);
         card.setMaxWidth(246);
@@ -121,11 +124,67 @@ final class DashboardView {
         if (appUser == null || appUser instanceof Citoyen) {
             itemCard.getChildren().add(button("Signaler l’annonce", "link", () -> nav.signaler(item)));
         }
+        if (nav.demandes.peutDemander(item)) {
+            itemCard.getChildren().add(button("Créer une demande", "primary", () -> nav.demander(item)));
+        }
+        ajouterIndicationDepot(nav, item, itemCard);
         ajouterPhoto(nav, item, itemCard, 290);
         var screen = page(button("← Retour aux annonces", "link", nav::dashboard));
         if (publiee) screen.getChildren().add(label("Ton annonce a été publiée.", "badge"));
         screen.getChildren().add(itemCard);
         return screen;
+    }
+
+    static Node mesAnnonces(Navigation nav) {
+        var screen = page(button("← Retour aux annonces", "link", nav::dashboard), label("Mes annonces", "title"));
+        var annonces = nav.annonces.mesAnnonces();
+        if (annonces.isEmpty()) screen.getChildren().add(label("Aucune annonce publiée.", "muted"));
+        for (Annonce annonce : annonces.reversed()) {
+            var titre = text("Titre de l’annonce");
+            titre.setText(annonce.getTitre());
+            var description = area("Description", 3);
+            description.setText(annonce.getDescription());
+            var lieu = text("Lieu");
+            lieu.setText(annonce.getLocalisation());
+            var erreur = label("", "error");
+            var modifier = button("Enregistrer", "primary", () -> agir(nav, erreur,
+                    () -> nav.annonces.modifier(annonce.getId(), titre.getText(), description.getText(), lieu.getText())));
+            var cloturer = button("Clôturer", "outline", () -> agir(nav, erreur,
+                    () -> nav.annonces.cloturer(annonce.getId())));
+            var supprimer = button("Supprimer", "outline", () -> {
+                var confirmation = new javafx.scene.control.Alert(javafx.scene.control.Alert.AlertType.CONFIRMATION,
+                        "Supprimer « " + annonce.getTitre() + " » ?", javafx.scene.control.ButtonType.CANCEL,
+                        javafx.scene.control.ButtonType.OK);
+                if (confirmation.showAndWait().orElse(javafx.scene.control.ButtonType.CANCEL)
+                        == javafx.scene.control.ButtonType.OK) {
+                    agir(nav, erreur, () -> nav.annonces.supprimer(annonce.getId()));
+                }
+            });
+            var actions = flow(8, supprimer);
+            var contenu = box("panel", 10, label(annonce.getTitre(), "section-title"),
+                    label(annonce.getStatut().toString(), "badge"), erreur);
+            if (annonce.getStatut() != StatutAnnonce.CLOTUREE) {
+                contenu.getChildren().addAll(field("Titre", titre), field("Description", description), field("Lieu", lieu));
+                actions.getChildren().addAll(0, java.util.List.of(modifier, cloturer));
+            }
+            contenu.getChildren().add(actions);
+            screen.getChildren().add(contenu);
+        }
+        return screen;
+    }
+
+    private static void agir(Navigation nav, javafx.scene.control.Label erreur, Runnable action) {
+        try {
+            action.run();
+            nav.mesAnnonces();
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            erreur.setText(e.getMessage());
+        }
+    }
+
+    private static void ajouterIndicationDepot(Navigation nav, Annonce annonce, javafx.scene.layout.VBox contenu) {
+        String depot = nav.depots.indicationDepot(annonce);
+        if (!depot.isEmpty()) contenu.getChildren().add(label(depot, "muted"));
     }
 
     private static void ajouterPhoto(Navigation nav, Annonce item, javafx.scene.layout.VBox card, double hauteur) {
