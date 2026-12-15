@@ -42,7 +42,9 @@ public class CorrespondanceService implements java.io.Serializable {
         int id = Acces.citoyen(utilisateurs).getId();
         ArrayList<Correspondance> r = new ArrayList<>();
         for (Correspondance c : correspondances)
-            if (c.getAnnoncePerdue().getAuteurId() == id || c.getAnnonceTrouvee().getAuteurId() == id) r.add(c);
+            if (c.getAnnoncePerdue().getStatut() != StatutAnnonce.CLOTUREE
+                    && c.getAnnonceTrouvee().getStatut() != StatutAnnonce.CLOTUREE
+                    && (c.getAnnoncePerdue().getAuteurId() == id || c.getAnnonceTrouvee().getAuteurId() == id)) r.add(c);
         return r;
     }
     public String consulterDetails(int id) {
