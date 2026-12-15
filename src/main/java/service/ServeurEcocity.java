@@ -77,7 +77,7 @@ public final class ServeurEcocity {
         var supabase = supabaseUrl == null || supabaseUrl.isBlank() ? null : new Supabase(supabaseUrl,
                 System.getenv("ECOCITY_SUPABASE_PUBLISHABLE_KEY"), System.getenv("ECOCITY_SUPABASE_SECRET_KEY"));
         var application = new ServeurEcocity(base, supabase);
-        var serveur = HttpServer.create(new InetSocketAddress(port), 64);
+        var serveur = HttpServer.create(new InetSocketAddress("0.0.0.0", port), 64);
         serveur.createContext("/", application::traiter);
         serveur.start();
         System.out.println("ECOCITY écoute sur le port " + serveur.getAddress().getPort());
