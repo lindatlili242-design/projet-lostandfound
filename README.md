@@ -73,8 +73,7 @@ créées automatiquement dans une nouvelle base.
    une URL JDBC PostgreSQL fournie par Neon, avec SSL. Définir également
    `ECOCITY_SERVER_ADMIN_EMAIL` et `ECOCITY_SERVER_ADMIN_PASSWORD` dans
    le tableau de bord Render.
-2. Lancer JavaFX. Le client utilise Render par défaut.
-   Pour un autre serveur, définir son adresse HTTPS avant le lancement.
+2. Sur chaque ordinateur, définir la même adresse HTTPS avant de lancer JavaFX.
 
    ```powershell
    $env:ECOCITY_SERVER_URL = 'https://adresse-du-serveur'
@@ -93,5 +92,3 @@ Pour un essai sur le même poste, l’adresse cliente peut être
 `http://127.0.0.1:8080`. Pour une ouverture à distance, utiliser l’URL HTTPS
 fournie par l’hébergeur. Le fichier `lostfound.db` et les sauvegardes des postes
 existants ne sont pas inclus dans l’image Docker.
-
-Pour ouvrir une ancienne sauvegarde locale, définir `ECOCITY_SERVER_URL=local` avant de lancer JavaFX.
