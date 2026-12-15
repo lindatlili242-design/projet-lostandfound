@@ -1,6 +1,7 @@
 package service;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.ObjectInputFilter;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutputStream;
@@ -27,7 +28,7 @@ public final class DonneesApplication implements Serializable, AutoCloseable {
     private transient Path fichier;
     private transient FileChannel verrou;
 
-    private DonneesApplication() {}
+    DonneesApplication() {}
 
     public static DonneesApplication ouvrir(Path fichier) throws IOException {
         Path destination = fichier.toAbsolutePath().normalize();
@@ -57,7 +58,11 @@ public final class DonneesApplication implements Serializable, AutoCloseable {
 
     private static DonneesApplication lire(Path fichier) throws IOException {
         if (Files.notExists(fichier)) return new DonneesApplication();
-        try (var entree = new ObjectInputStream(Files.newInputStream(fichier))) {
+        return lireEtat(Files.newInputStream(fichier));
+    }
+
+    static DonneesApplication lireEtat(InputStream flux) throws IOException {
+        try (var entree = new ObjectInputStream(flux)) {
             entree.setObjectInputFilter(ObjectInputFilter.Config.createFilter(
                     "maxdepth=40;maxarray=5242880;service.*;model.*;java.base/java.lang.*;java.base/java.util.*;!*"));
             if (entree.readObject() instanceof DonneesApplication donnees) return donnees;
@@ -65,6 +70,11 @@ public final class DonneesApplication implements Serializable, AutoCloseable {
         } catch (ClassNotFoundException error) {
             throw new IOException("Le fichier de sauvegarde ECOCITY est incompatible.", error);
         }
+    }
+
+    void ouvrirCatalogues(Path base) throws SQLException {
+        categories.ouvrirCatalogue(base);
+        demandes.ouvrirPersistanceSQLite(base);
     }
 
     public void sauvegarder() throws IOException {

@@ -59,3 +59,35 @@ fermeture normale de l'application.
 - **BNF4.** Une fermeture normale sauvegarde les comptes, annonces, photos, demandes, correspondances, notifications et dépôts dans `ecocity-data.ser`. Les catégories sont enregistrées dans SQLite. Le message affiché à la publication confirme l’ajout à la session.
 - **BNF7.** Seul un administrateur actif peut consulter les coordonnées du citoyen.
 - **Correspondance avec le modèle.** Le rôle administrateur est représenté par `Admin`. Les opérations de gestion sont dans les services. Les associations vers l’auteur d’une annonce et le destinataire d’une notification utilisent leurs identifiants. Le statut `RESERVEE` indique qu’une demande a été acceptée. Dans le calcul Smart Match, le nom et la description alimentent ensemble le critère des mots-clés.
+
+## Mode partagé ECOCITY
+
+Le serveur démarre avec une nouvelle base SQLite. Elle est créée dans le dossier
+indiqué par `ECOCITY_SERVER_DIR` avec le nom `ecocity.sqlite`. Le catalogue de
+catégories de départ est initialisé automatiquement. Les comptes, annonces,
+photos, demandes et notifications partagés sont conservés dans cette base.
+La base du serveur doit être placée sur un disque persistant.
+
+1. Dans Render, créer un Blueprint depuis le dépôt et la branche à déployer.
+   Le fichier `render.yaml` configure Docker, `/health` et un disque persistant
+   monté sur `/var/data`. Render demandera l’adresse et le mot de passe initiaux
+   de l’administrateur dans son interface. La formule Starter avec disque est payante.
+2. Sur chaque ordinateur, définir la même adresse HTTPS avant de lancer JavaFX.
+
+   ```powershell
+   $env:ECOCITY_SERVER_URL = 'https://adresse-du-serveur'
+   .\run-frontend.ps1
+   ```
+
+Le mode partagé permet de créer un compte, consulter, chercher et publier
+des annonces, envoyer et traiter des demandes, puis consulter les notifications.
+L’administrateur gère les comptes, annonces, catégories, signalements, points
+de dépôt et comptes agents. Un agent réceptionne ou oriente les objets dans son
+espace Dépôt et confirme la remise depuis Demandes. Les rôles sont vérifiés
+par le serveur. Après un redémarrage, les données sont toujours disponibles.
+Il faut simplement se reconnecter.
+
+Pour un essai sur le même poste, l’adresse cliente peut être
+`http://127.0.0.1:8080`. Pour une ouverture à distance, utiliser l’URL HTTPS
+fournie par l’hébergeur. Le fichier `lostfound.db` et les sauvegardes des postes
+existants ne sont pas inclus dans l’image Docker.
