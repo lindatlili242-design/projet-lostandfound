@@ -9,20 +9,16 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
-public class CategoriesSqlite {
+public final class CategoriesSqlite {
     public record Ligne(int id, String nom, String description, NatureObjet nature) {}
 
     private final String url;
 
     public CategoriesSqlite(Path fichier) {
-        this("jdbc:sqlite:" + fichier);
+        url = "jdbc:sqlite:" + fichier;
     }
 
-    protected CategoriesSqlite(String url) {
-        this.url = url;
-    }
-
-    protected Connection ouvrir() throws SQLException {
+    private Connection ouvrir() throws SQLException {
         var connexion = DriverManager.getConnection(url);
         try (var commande = connexion.createStatement()) {
             commande.execute("PRAGMA foreign_keys = ON");
@@ -59,13 +55,8 @@ public class CategoriesSqlite {
                     """)) {
                 catalogueJamaisRempli = etat.next() && etat.getBoolean(1);
             }
-            if (catalogueJamaisRempli) ajouterCategoriesInitiales(commande);
-            connexion.commit();
-        }
-    }
-
-    protected void ajouterCategoriesInitiales(java.sql.Statement commande) throws SQLException {
-        commande.executeUpdate("""
+            if (catalogueJamaisRempli) {
+                commande.executeUpdate("""
                         INSERT INTO categorie(nom, description, nature) VALUES
                           ('Électronique', 'Téléphones, écouteurs, chargeurs', 'ELECTRONIQUE'),
                           ('Clés & Papiers', 'Clés, cartes, portefeuilles', 'PERSONNEL'),
@@ -75,6 +66,9 @@ public class CategoriesSqlite {
                           ('Documents officiels', 'Passeports, permis, cartes d’identité', 'DOCUMENT_OFFICIEL'),
                           ('Sport', 'Ballons, raquettes et équipements sportifs', 'PERSONNEL')
                         """);
+            }
+            connexion.commit();
+        }
     }
 
     public List<Ligne> lister() throws SQLException {

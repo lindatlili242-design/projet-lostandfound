@@ -8,11 +8,7 @@ public final class RestitutionDAO {
     private final String url;
 
     public RestitutionDAO(Path fichier) {
-        this("jdbc:sqlite:" + fichier.toAbsolutePath().normalize());
-    }
-
-    public RestitutionDAO(String url) {
-        this.url = url;
+        url = "jdbc:sqlite:" + fichier.toAbsolutePath().normalize();
     }
 
     public void initialiser() throws SQLException {

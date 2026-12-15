@@ -86,17 +86,6 @@ public class UtilisateurService implements java.io.Serializable {
     }
 
     // BF04 : déconnexion
-    boolean reprendreSession(int identifiant) {
-        deconnecter();
-        for (Utilisateur utilisateur : utilisateurs) {
-            if (utilisateur.getId() == identifiant && utilisateur.isActif()) {
-                connecte = utilisateur;
-                return true;
-            }
-        }
-        return false;
-    }
-
     public void deconnecter() {
         connecte = null;
     }

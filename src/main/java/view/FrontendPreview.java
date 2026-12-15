@@ -1,6 +1,5 @@
 package view;
 
-import distant.ClientEcocity;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.scene.Scene;
@@ -24,16 +23,6 @@ public final class FrontendPreview {
         private boolean sauvegardee;
 
         @Override public void start(Stage stage) {
-            String serveur = System.getenv("ECOCITY_SERVER_URL");
-            if (serveur != null && !serveur.isBlank()) {
-                try {
-                    configurerFenetre(stage, new NavigationDistante(new ClientEcocity(serveur)));
-                } catch (IllegalArgumentException erreur) {
-                    new Alert(Alert.AlertType.ERROR, erreur.getMessage()).showAndWait();
-                    Platform.exit();
-                }
-                return;
-            }
             try {
                 donnees = DonneesApplication.ouvrir(Path.of("ecocity-data.ser"));
                 initialiserCompte();
@@ -48,7 +37,13 @@ public final class FrontendPreview {
                 return;
             }
 
-            configurerFenetre(stage, new Navigation(donnees));
+            Scene scene = new Scene(new Navigation(donnees), 1180, 820);
+            scene.getStylesheets().add(getClass().getResource("/view/ecocity.css").toExternalForm());
+            stage.getIcons().add(new Image(getClass().getResource("/view/logo.png").toExternalForm()));
+            stage.setTitle("ECOCITY · Lost & Found");
+            stage.setMinWidth(760);
+            stage.setMinHeight(560);
+            stage.setScene(scene);
             stage.setOnCloseRequest(event -> {
                 try {
                     donnees.sauvegarder();
@@ -58,16 +53,6 @@ public final class FrontendPreview {
                     new Alert(Alert.AlertType.ERROR, "La sauvegarde a échoué. " + error.getMessage()).showAndWait();
                 }
             });
-        }
-
-        private void configurerFenetre(Stage stage, javafx.scene.Parent navigation) {
-            Scene scene = new Scene(navigation, 1180, 820);
-            scene.getStylesheets().add(getClass().getResource("/view/ecocity.css").toExternalForm());
-            stage.getIcons().add(new Image(getClass().getResource("/view/logo.png").toExternalForm()));
-            stage.setTitle("ECOCITY · Lost & Found");
-            stage.setMinWidth(760);
-            stage.setMinHeight(560);
-            stage.setScene(scene);
             stage.show();
         }
 

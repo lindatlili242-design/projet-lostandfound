@@ -37,11 +37,7 @@ public class DemandeService implements java.io.Serializable {
     }
 
     public void ouvrirPersistanceSQLite(Path fichier) throws SQLException {
-        ouvrirRestitutions(new RestitutionDAO(fichier));
-    }
-
-    void ouvrirRestitutions(RestitutionDAO dao) throws SQLException {
-        restitutions = dao;
+        restitutions = new RestitutionDAO(fichier);
         restitutions.initialiser();
     }
 
