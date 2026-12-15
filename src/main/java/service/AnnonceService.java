@@ -99,7 +99,7 @@ public class AnnonceService implements java.io.Serializable {
     // BF01 : les annonces encore actives
     public ArrayList<Annonce> consulter() {
         ArrayList<Annonce> r = new ArrayList<>();
-        for (Annonce a : annonces) if (a.getStatut() != StatutAnnonce.CLOTUREE) r.add(a);
+        for (Annonce a : annonces) if (a.getStatut() == StatutAnnonce.DISPONIBLE || a.getStatut() == StatutAnnonce.RESERVEE) r.add(a);
         return r;
     }
     // BF02 : recherche et filtres (tous les paramètres sont facultatifs : mettre null pour ignorer)
@@ -123,6 +123,9 @@ public class AnnonceService implements java.io.Serializable {
     public String consulterDetails(int id) {
         Annonce a = trouver(id);
         Utilisateur u = utilisateurs.getConnecte();
+        if (a.getStatut() == StatutAnnonce.EN_ATTENTE && !(u instanceof Admin)
+                && (u == null || u.getId() != a.getAuteurId()))
+            throw new IllegalStateException("Annonce en attente de validation.");
         boolean autorise = u != null
                 && (u.getId() == a.getAuteurId() || u instanceof Admin || u instanceof AgentDepot);
         if (a instanceof AnnonceTrouvee && !autorise) {
@@ -167,8 +170,12 @@ public class AnnonceService implements java.io.Serializable {
     // BF11 : objet retrouvé, restitué ou plus disponible
     public void cloturer(int id) {
         Annonce a = annonceDuConnecte(id);
-        a.setStatut(StatutAnnonce.CLOTUREE);
-        correspondances.retirer(a);
+        cloturerAnnonce(a);
+    }
+
+    void cloturerAnnonce(Annonce annonce) {
+        annonce.setStatut(StatutAnnonce.CLOTUREE);
+        correspondances.retirer(annonce);
     }
 
     // ===== Administration (BF22) =====
@@ -194,6 +201,7 @@ public class AnnonceService implements java.io.Serializable {
         if (a.getStatut() != StatutAnnonce.EN_ATTENTE)
             throw new IllegalStateException("Seule une annonce en attente peut être validée.");
         a.publier();
+        correspondances.detecter(a, annonces);
     }
 
     // ===== Outils pour les autres services =====
@@ -210,7 +218,10 @@ public class AnnonceService implements java.io.Serializable {
     ArrayList<Annonce> liste() { return annonces; }
 
     public byte[] photo(int annonceId) {
-        trouver(annonceId);
+        Annonce annonce = trouver(annonceId);
+        Utilisateur utilisateur = utilisateurs.getConnecte();
+        if (annonce.getStatut() == StatutAnnonce.EN_ATTENTE && !(utilisateur instanceof Admin)
+                && (utilisateur == null || utilisateur.getId() != annonce.getAuteurId())) return null;
         byte[] image = photos.get(annonceId);
         return image == null ? null : image.clone();
     }
