@@ -62,16 +62,17 @@ fermeture normale de l'application.
 
 ## Mode partagé ECOCITY
 
-Le serveur démarre avec une nouvelle base SQLite. Elle est créée dans le dossier
-indiqué par `ECOCITY_SERVER_DIR` avec le nom `ecocity.sqlite`. Le catalogue de
-catégories de départ est initialisé automatiquement. Les comptes, annonces,
-photos, demandes et notifications partagés sont conservés dans cette base.
-La base du serveur doit être placée sur un disque persistant.
+En local, le serveur démarre avec SQLite dans `ECOCITY_SERVER_DIR`. Sur
+Render, il utilise une base PostgreSQL externe. Les catégories de départ sont
+créées automatiquement dans une nouvelle base.
 
-1. Dans Render, créer un Blueprint depuis le dépôt et la branche à déployer.
-   Le fichier `render.yaml` configure Docker, `/health` et un disque persistant
-   monté sur `/var/data`. Render demandera l’adresse et le mot de passe initiaux
-   de l’administrateur dans son interface. La formule Starter avec disque est payante.
+1. Créer une base vide sur le plan Free de Neon, puis déployer le Blueprint
+   Render depuis la branche `feature/ecocity-render`. Le fichier
+   `render.yaml` configure un service Docker Free avec `/health`.
+   Définir `ECOCITY_POSTGRES_JDBC_URL` comme secret Render en utilisant
+   une URL JDBC PostgreSQL fournie par Neon, avec SSL. Définir également
+   `ECOCITY_SERVER_ADMIN_EMAIL` et `ECOCITY_SERVER_ADMIN_PASSWORD` dans
+   le tableau de bord Render.
 2. Sur chaque ordinateur, définir la même adresse HTTPS avant de lancer JavaFX.
 
    ```powershell

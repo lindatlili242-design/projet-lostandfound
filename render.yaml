@@ -2,16 +2,12 @@ services:
   - type: web
     name: ecocity-lostandfound
     runtime: docker
-    plan: starter
+    plan: free
     numInstances: 1
     healthCheckPath: /health
-    disk:
-      name: ecocity-data
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
-      - key: ECOCITY_SERVER_DIR
-        value: /var/data
+      - key: ECOCITY_POSTGRES_JDBC_URL
+        sync: false
       - key: ECOCITY_SERVER_ADMIN_EMAIL
         sync: false
       - key: ECOCITY_SERVER_ADMIN_PASSWORD

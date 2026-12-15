@@ -52,7 +52,7 @@ public final class ClientEcocity {
     }
 
     private <T> T appeler(String route, Object corps, Class<T> type) throws IOException, InterruptedException {
-        var requete = HttpRequest.newBuilder(adresse.resolve(route)).timeout(Duration.ofSeconds(20));
+        var requete = HttpRequest.newBuilder(adresse.resolve(route)).timeout(Duration.ofSeconds(90));
         var identite = session;
         if (identite != null) requete.header("Authorization", "Bearer " + identite.jeton());
         if (corps == null) requete.GET();

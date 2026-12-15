@@ -5,7 +5,7 @@ WORKDIR /build
 COPY pom.xml .
 COPY src src
 RUN /opt/maven/bin/mvn -B -ntp package dependency:copy-dependencies \
-    -DincludeArtifactIds=gson,sqlite-jdbc -DoutputDirectory=/build/target/serveur-lib
+    -DincludeArtifactIds=gson,sqlite-jdbc,postgresql,checker-qual -DoutputDirectory=/build/target/serveur-lib
 
 FROM eclipse-temurin:25-jre
 WORKDIR /app

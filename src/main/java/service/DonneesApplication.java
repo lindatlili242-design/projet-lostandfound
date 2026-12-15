@@ -77,6 +77,11 @@ public final class DonneesApplication implements Serializable, AutoCloseable {
         demandes.ouvrirPersistanceSQLite(base);
     }
 
+    void ouvrirCataloguesPostgres(String url) throws SQLException {
+        categories.ouvrirCatalogue(new database.CategoriesPostgres(url));
+        demandes.ouvrirRestitutions(new database.RestitutionDAO(url));
+    }
+
     public void sauvegarder() throws IOException {
         if (verrou == null || !verrou.isOpen()) throw new IOException("La sauvegarde ECOCITY est fermée.");
         Path temporaire = Files.createTempFile(fichier.getParent(), "ecocity-", ".tmp");

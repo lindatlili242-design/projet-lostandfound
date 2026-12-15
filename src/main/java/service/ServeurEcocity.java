@@ -42,7 +42,12 @@ public final class ServeurEcocity {
         int port = Integer.parseInt(System.getenv().getOrDefault("PORT", "8080"));
         Path repertoire = Path.of(System.getenv().getOrDefault("ECOCITY_SERVER_DIR", "data-serveur"));
         Files.createDirectories(repertoire);
-        var base = new BaseServeur(repertoire.resolve("ecocity.sqlite"));
+        String urlBase = System.getenv("ECOCITY_POSTGRES_JDBC_URL");
+        if ("true".equals(System.getenv("RENDER")) && (urlBase == null || urlBase.isBlank()))
+            throw new IllegalStateException("Configurez PostgreSQL sur Render avant de démarrer.");
+        if (urlBase != null && !urlBase.startsWith("jdbc:postgresql://"))
+            throw new IllegalArgumentException("L’adresse PostgreSQL doit être une URL JDBC.");
+        var base = new BaseServeur(repertoire.resolve("ecocity.sqlite"), urlBase);
         var donnees = base.charger();
         String email = System.getenv("ECOCITY_SERVER_ADMIN_EMAIL");
         String motDePasse = System.getenv("ECOCITY_SERVER_ADMIN_PASSWORD");
