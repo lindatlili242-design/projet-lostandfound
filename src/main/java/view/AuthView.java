@@ -12,11 +12,17 @@ import static view.Ui.*;
 final class AuthView {
     private AuthView() {}
 
-    static Node create(Navigation nav, boolean register, boolean admin) {
+    enum Mode { INSCRIPTION, CITOYEN, AGENT, ADMIN }
+
+    static Node create(Navigation nav, Mode mode) {
+        boolean register = mode == Mode.INSCRIPTION;
+        boolean admin = mode == Mode.ADMIN;
+        boolean agent = mode == Mode.AGENT;
         var intro = box("auth-story", 13,
-                label(admin ? "Accès réservé" : register ? "Rejoins la communauté" : "Bon retour parmi nous", "badge"),
-                label(admin ? "Espace administration" : register ? "Aide les objets perdus à retrouver leur foyer." : "Ravi de te revoir.", "title"),
-                label(admin ? "Accède aux statistiques et à la modération des annonces." : register ? "Crée un compte pour publier des annonces et aider tes voisins."
+                label(admin || agent ? "Accès réservé" : register ? "Rejoins la communauté" : "Bon retour parmi nous", "badge"),
+                label(admin ? "Espace administration" : agent ? "Espace dépôt" : register ? "Aide les objets perdus à retrouver leur foyer." : "Ravi de te revoir.", "title"),
+                label(admin ? "Accède aux statistiques et à la modération des annonces."
+                        : agent ? "Réceptionne les objets et confirme leur restitution." : register ? "Crée un compte pour publier des annonces et aider tes voisins."
                         : "Consulte les annonces et publie un objet perdu ou trouvé.", "muted"),
                 picture("communaute.jpg", 228));
         intro.setPrefWidth(365);
@@ -35,8 +41,12 @@ final class AuthView {
         var feedback = label("", "error");
         feedback.managedProperty().bind(feedback.textProperty().isNotEmpty());
         var form = box("auth-form", 12,
-                label(admin ? "Connexion administrateur" : register ? "Créer ton compte" : "Connecte-toi à ton compte", "section-title"),
-                label("Les comptes de cet aperçu sont conservés pendant son exécution.", "muted"));
+                label(switch (mode) {
+                    case ADMIN -> "Connexion administrateur";
+                    case AGENT -> "Connexion agent de dépôt";
+                    case CITOYEN -> "Connexion citoyen";
+                    case INSCRIPTION -> "Créer ton compte";
+                }, "section-title"));
         if (register) form.getChildren().addAll(row(12, field("Prénom", firstName), field("Nom", name)), field("Téléphone (facultatif)", phone));
         form.getChildren().addAll(field("Adresse e-mail", email), field("Mot de passe", password));
         if (register) form.getChildren().addAll(field("Confirmation", repeated), consent);
@@ -59,16 +69,13 @@ final class AuthView {
                     nav.users.inscrire(name.getText().strip(), firstName.getText().strip(),
                             address, phone.getText().strip(), secretValue);
                 }
-                var account = admin ? nav.users.authentifierAdmin(address, secretValue)
-                        : nav.users.authentifier(address, secretValue);
+                var account = switch (mode) {
+                    case ADMIN -> nav.users.authentifierAdmin(address, secretValue);
+                    case AGENT -> nav.users.authentifierAgent(address, secretValue);
+                    case CITOYEN, INSCRIPTION -> nav.users.authentifierCitoyen(address, secretValue);
+                };
                 if (account == null) {
                     feedback.setText("Identifiants incorrects ou compte inactif.");
-                    password.clear();
-                    return;
-                }
-                if (!admin && account instanceof model.Admin) {
-                    nav.users.deconnecter();
-                    feedback.setText("Utilise le formulaire de connexion administrateur.");
                     password.clear();
                     return;
                 }
@@ -82,13 +89,14 @@ final class AuthView {
         submit.setMaxWidth(Double.MAX_VALUE);
         submit.setDefaultButton(true);
         form.getChildren().addAll(feedback, submit);
-        if (admin) {
+        if (admin || agent) {
             form.getChildren().add(button("Retour à la connexion citoyen", "link", () -> nav.auth(false)));
         } else if (register) {
             form.getChildren().add(button("Déjà un compte ? Se connecter", "link", () -> nav.auth(false)));
         } else {
             form.getChildren().addAll(
                     button("Nouveau sur Lost & Found ? Créer un compte", "link", () -> nav.auth(true)),
+                    button("Connexion agent de dépôt", "link", nav::agentLogin),
                     button("Connexion administrateur", "link", nav::adminLogin));
         }
         form.setMinWidth(280);

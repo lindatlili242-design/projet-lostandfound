@@ -23,6 +23,7 @@ public final class DonneesApplication implements Serializable, AutoCloseable {
     private final AnnonceService annonces = new AnnonceService(utilisateurs, categories, correspondances);
     private final DemandeService demandes = new DemandeService(utilisateurs, annonces, notifications);
     private SignalementService signalements;
+    private DepotService depots;
     private transient Path fichier;
     private transient FileChannel verrou;
 
@@ -42,7 +43,7 @@ public final class DonneesApplication implements Serializable, AutoCloseable {
                 donnees.demandes.ouvrirPersistanceSQLite(destination.resolveSibling("lostfound.db"));
                 if (migration && Files.exists(destination)) donnees.sauvegarder();
             } catch (SQLException erreur) {
-                throw new IOException("Impossible de charger les catégories SQLite.", erreur);
+                throw new IOException("Impossible d’initialiser les catégories ou les restitutions SQLite.", erreur);
             }
             return donnees;
         } catch (OverlappingFileLockException error) {
@@ -89,6 +90,11 @@ public final class DonneesApplication implements Serializable, AutoCloseable {
     public DemandeService demandes() { return demandes; }
     public CorrespondanceService correspondances() { return correspondances; }
     public NotificationService notifications() { return notifications; }
+
+    public DepotService depots() {
+        if (depots == null) depots = new DepotService(utilisateurs, annonces, demandes, categories, notifications);
+        return depots;
+    }
 
     public SignalementService signalements() {
         if (signalements == null) signalements = new SignalementService(utilisateurs, annonces, notifications);

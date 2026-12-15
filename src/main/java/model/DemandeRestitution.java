@@ -1,6 +1,7 @@
 package model;
 
 public class DemandeRestitution extends Demande {
+    private static final long serialVersionUID = 7256010833728779255L;
     private final String preuve;
 
     public DemandeRestitution(int id, String message, Citoyen demandeur, AnnonceTrouvee annonce, String preuve) {
