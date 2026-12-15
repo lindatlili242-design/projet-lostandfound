@@ -23,10 +23,43 @@ final class DeclarationView {
     private DeclarationView() {}
 
     static Node create(Navigation nav) {
-        var categories = nav.categories.lister();
+        return create(nav, nav.categories.lister(), nav.depots.pointsDisponibles(), nav::dashboard,
+                new StringConverter<PointDepot>() {
+                    @Override public String toString(PointDepot point) {
+                        return point == null ? "" : point.getNom() + " · " + point.getAdresse();
+                    }
+                    @Override public PointDepot fromString(String texte) { return null; }
+                }, (valeurs, feedback) -> {
+                    int id = valeurs.categorie().getId();
+                    var date = valeurs.date() == null ? null
+                            : Date.from(valeurs.date().atStartOfDay(ZoneId.systemDefault()).toInstant());
+                    try {
+                        Annonce item = switch (valeurs.type()) {
+                            case "Perdu" -> nav.annonces.publierPerdu(valeurs.titre(), valeurs.description(),
+                                    id, date, valeurs.lieu(), valeurs.photo());
+                            case "Trouvé" -> nav.depots.publierTrouve(valeurs.titre(), valeurs.description(),
+                                    id, date, valeurs.lieu(), valeurs.photo(), valeurs.depot());
+                            case "Don" -> nav.depots.publierDon(valeurs.titre(), valeurs.description(),
+                                    id, valeurs.lieu(), valeurs.complement(), valeurs.depot());
+                            default -> nav.annonces.publierEchange(valeurs.titre(), valeurs.description(),
+                                    id, valeurs.lieu(), valeurs.complement());
+                        };
+                        nav.annoncePubliee(item);
+                    } catch (IllegalArgumentException | IllegalStateException error) {
+                        feedback.setText(error.getMessage());
+                    }
+                });
+    }
+
+    record Saisie<C, P>(String type, String titre, String description, C categorie, LocalDate date,
+                       String lieu, String complement, Path photo, P depot) {}
+
+    static <C, P> Node create(Node parent, List<C> categories, List<P> points, Runnable retour,
+                              StringConverter<P> convertisseur,
+                              java.util.function.BiConsumer<Saisie<C, P>, javafx.scene.control.Label> publier) {
         if (categories.isEmpty()) return page(label("Publier une annonce", "title"),
                 label("Un administrateur doit ajouter une catégorie avant la première publication.", "muted"),
-                button("Retour aux annonces", "outline", nav::dashboard));
+                button("Retour aux annonces", "outline", retour));
         var types = new ToggleGroup();
         var options = flow(10);
         for (String type : List.of("Perdu", "Trouvé", "Don", "Échange")) {
@@ -52,13 +85,8 @@ final class DeclarationView {
         extraLabel.setLabelFor(extra);
         extra.setMaxWidth(Double.MAX_VALUE);
         var extraField = col(6, extraLabel, extra);
-        var depot = choice("Sélectionne un point de dépôt", nav.depots.pointsDisponibles());
-        depot.setConverter(new StringConverter<PointDepot>() {
-            @Override public String toString(PointDepot point) {
-                return point == null ? "" : point.getNom() + " · " + point.getAdresse();
-            }
-            @Override public PointDepot fromString(String texte) { return null; }
-        });
+        var depot = choice("Sélectionne un point de dépôt", points);
+        if (convertisseur != null) depot.setConverter(convertisseur);
         var depotField = col(6, field("Point de dépôt (facultatif)", depot),
                 depot.getItems().isEmpty() ? label("Aucun point de dépôt disponible.", "muted")
                         : button("Effacer le choix", "link", () -> depot.setValue(null)));
@@ -75,7 +103,7 @@ final class DeclarationView {
                 row(10, button("Choisir une photo", "outline", () -> {
                     var chooser = new FileChooser();
                     chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("PNG ou JPEG", "*.png", "*.jpg", "*.jpeg"));
-                    var selection = chooser.showOpenDialog(nav.getScene().getWindow());
+                    var selection = chooser.showOpenDialog(parent.getScene().getWindow());
                     if (selection != null) {
                         photo.set(selection.toPath());
                         filename.setText(selection.getName());
@@ -108,24 +136,13 @@ final class DeclarationView {
                 feedback.setText("Choisis une catégorie.");
                 return;
             }
-            int id = category.getValue().getId();
-            String kind = types.getSelectedToggle().getUserData().toString();
-            var eventDate = date.getValue() == null ? null
-                    : Date.from(date.getValue().atStartOfDay(ZoneId.systemDefault()).toInstant());
-            try {
-                Annonce item = switch (kind) {
-                    case "Perdu" -> nav.annonces.publierPerdu(title.getText(), description.getText(), id, eventDate, location.getText(), photo.get());
-                    case "Trouvé" -> nav.depots.publierTrouve(title.getText(), description.getText(), id, eventDate, location.getText(), photo.get(), depot.getValue());
-                    case "Don" -> nav.depots.publierDon(title.getText(), description.getText(), id, location.getText(), extra.getText(), depot.getValue());
-                    default -> nav.annonces.publierEchange(title.getText(), description.getText(), id, location.getText(), extra.getText());
-                };
-                nav.annoncePubliee(item);
-            } catch (IllegalArgumentException | IllegalStateException error) {
-                feedback.setText(error.getMessage());
-            }
+            publier.accept(new Saisie<>(types.getSelectedToggle().getUserData().toString(), title.getText(),
+                    description.getText(), category.getValue(), date.getValue(), location.getText(),
+                    extra.getText(), photoField.isVisible() ? photo.get() : null,
+                    depotField.isVisible() ? depot.getValue() : null), feedback);
         });
         return page(label("Publier une annonce", "title"),
                 col(10, label("Choisis le type d’annonce", "section-title"), options), content,
-                row(10, button("Annuler", "outline", nav::dashboard), spacer(), publish));
+                row(10, button("Annuler", "outline", retour), spacer(), publish));
     }
 }

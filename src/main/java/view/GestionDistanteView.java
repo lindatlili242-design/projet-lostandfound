@@ -17,27 +17,37 @@ final class GestionDistanteView {
 
     static Node administration(NavigationDistante nav, Protocole.Administration donnees) {
         var stats = donnees.statistiques();
-        var total = flow(12, label("Comptes : " + stats.utilisateurs(), "badge"),
-                label("Annonces : " + stats.annonces(), "badge"), label("Dons : " + stats.dons(), "badge"),
-                label("Échanges : " + stats.echanges(), "badge"));
-        var details = col(8);
-        stats.parMois().forEach((mois, nombre) -> details.getChildren().add(label(mois + " · " + nombre, "muted")));
-        var onglets = new javafx.scene.control.TabPane();
-        ajouterOnglet(onglets, "Statistiques", col(14, total, label("Publications par mois", "section-title"), details));
-        ajouterOnglet(onglets, "Comptes", comptes(nav, donnees));
-        ajouterOnglet(onglets, "Annonces", annonces(nav, donnees));
-        ajouterOnglet(onglets, "Catégories", categories(nav, donnees));
-        ajouterOnglet(onglets, "Signalements", signalements(nav, donnees));
-        ajouterOnglet(onglets, "Points et agents", points(nav, donnees));
-        return page(label("Administration", "title"), button("Actualiser", "outline", nav::administration), onglets);
+        var total = flow(12, AdminView.metric("Utilisateurs", stats.utilisateurs()),
+                AdminView.metric("Annonces", stats.annonces()), AdminView.metric("Dons", stats.dons()),
+                AdminView.metric("Échanges", stats.echanges()));
+        var mois = new java.util.TreeMap<java.time.YearMonth, Integer>();
+        stats.parMois().forEach((date, nombre) -> mois.put(java.time.YearMonth.parse(date), nombre));
+        var graphiques = flow(15);
+        if (!mois.isEmpty()) graphiques.getChildren().add(AdminView.plot("Publications par mois", AdminView.monthlyChart(mois)));
+        if (!stats.parType().isEmpty()) graphiques.getChildren().add(AdminView.plot("Répartition par type", AdminView.distribution(stats.parType())));
+        if (graphiques.getChildren().isEmpty()) graphiques.getChildren().add(label("Aucune donnée à représenter.", "muted"));
+        var moderation = annonces(nav, donnees);
+        var utilisateurs = box("panel", 12, label("Comptes", "section-title"), comptes(nav, donnees));
+        var categories = box("panel", 12, label("Catégories", "section-title"), categories(nav, donnees));
+        var signalements = box("panel", 12, label("Signalements", "section-title"), signalements(nav, donnees));
+        var depots = box("panel", 12, label("Points et agents de dépôt", "section-title"), points(nav, donnees));
+        var menu = box("admin-menu", 14, label("Lost & Found", "admin-brand"), label("Administration", "admin-tag"),
+                button("Vue d’ensemble", "admin-action", nav::administration),
+                button("Modération", "admin-action", () -> nav.scrollTo(moderation)),
+                button("Statistiques", "admin-action", () -> nav.scrollTo(graphiques)),
+                button("Comptes", "admin-action", () -> nav.scrollTo(utilisateurs)),
+                button("Catégories", "admin-action", () -> nav.scrollTo(categories)),
+                button("Signalements", "admin-action", () -> nav.scrollTo(signalements)),
+                button("Points de dépôt", "admin-action", () -> nav.scrollTo(depots)),
+                button("Voir le site", "admin-action", nav::dashboard));
+        menu.setMinWidth(160);
+        var contenu = col(18, label("Supervision & Statistiques", "title"), total, graphiques,
+                moderation, utilisateurs, categories, signalements, depots);
+        javafx.scene.layout.HBox.setHgrow(contenu, javafx.scene.layout.Priority.ALWAYS);
+        var layout = row(18, menu, contenu);
+        layout.setAlignment(javafx.geometry.Pos.TOP_LEFT);
+        return page(layout);
     }
-
-    private static void ajouterOnglet(javafx.scene.control.TabPane onglets, String nom, Node contenu) {
-        var tab = new javafx.scene.control.Tab(nom, box("panel", 12, contenu));
-        tab.setClosable(false);
-        onglets.getTabs().add(tab);
-    }
-
     private static VBox comptes(NavigationDistante nav, Protocole.Administration donnees) {
         var liste = col(10);
         for (var compte : donnees.comptes()) {
@@ -56,21 +66,42 @@ final class GestionDistanteView {
     }
 
     private static VBox annonces(NavigationDistante nav, Protocole.Administration donnees) {
-        var liste = col(10);
-        for (var annonce : donnees.annonces()) {
-            var actions = flow(8, label(annonce.titre() + " · " + annonce.statut(), "muted"));
-            if ("EN_ATTENTE".equals(annonce.statut())) actions.getChildren().add(button("Valider", "primary", () ->
-                    modifier(nav, "/administration/valider/" + annonce.id(), vide())));
-            actions.getChildren().add(button("Supprimer", "outline", () -> {
-                if (confirmer("Supprimer « " + annonce.titre() + " » ?"))
-                    modifier(nav, "/administration/supprimer/" + annonce.id(), vide());
-            }));
-            liste.getChildren().add(actions);
-        }
-        if (liste.getChildren().isEmpty()) liste.getChildren().add(label("Aucune annonce.", "muted"));
-        return liste;
+        var table = new javafx.scene.control.TableView<Protocole.Annonce>();
+        table.getColumns().add(AdminView.column("Annonce", Protocole.Annonce::titre));
+        table.getColumns().add(AdminView.column("Type", annonce -> DashboardView.typeName(annonce.type())));
+        table.getColumns().add(AdminView.column("Lieu", Protocole.Annonce::lieu));
+        table.getColumns().add(AdminView.column("Statut", Protocole.Annonce::statut));
+        table.setPrefHeight(235);
+        table.setPlaceholder(label("Aucune annonce.", "muted"));
+        table.setColumnResizePolicy(javafx.scene.control.TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+        var recherche = text("Titre de l’annonce");
+        var statut = choice("Tous les statuts", List.of(model.StatutAnnonce.values()));
+        Runnable filtrer = () -> {
+            String mot = recherche.getText().strip().toLowerCase(java.util.Locale.ROOT);
+            table.getItems().setAll(donnees.annonces().stream().filter(annonce ->
+                    annonce.titre().toLowerCase(java.util.Locale.ROOT).contains(mot)
+                    && (statut.getValue() == null || statut.getValue().name().equals(annonce.statut()))).toList());
+        };
+        recherche.textProperty().addListener((observable, avant, apres) -> filtrer.run());
+        statut.valueProperty().addListener((observable, avant, apres) -> filtrer.run());
+        filtrer.run();
+        var selection = table.getSelectionModel().selectedItemProperty();
+        var valider = button("Valider l’annonce", "primary", () ->
+                modifier(nav, "/administration/valider/" + selection.get().id(), vide()));
+        valider.disableProperty().bind(javafx.beans.binding.Bindings.createBooleanBinding(
+                () -> selection.get() == null || !"EN_ATTENTE".equals(selection.get().statut()), selection));
+        var supprimer = button("Supprimer l’annonce", "outline", () -> {
+            var annonce = selection.get();
+            if (confirmer("Supprimer « " + annonce.titre() + " » ?"))
+                modifier(nav, "/administration/supprimer/" + annonce.id(), vide());
+        });
+        supprimer.disableProperty().bind(selection.isNull());
+        return box("panel", 12, label("Supervision des annonces", "section-title"),
+                row(12, field("Mot-clé", recherche), field("Statut", statut), button("Effacer", "link", () -> {
+                    recherche.clear();
+                    statut.setValue(null);
+                })), table, row(10, valider, supprimer));
     }
-
     private static VBox categories(NavigationDistante nav, Protocole.Administration donnees) {
         var choix = choice("Choisir une catégorie", donnees.categories());
         choix.setConverter(new StringConverter<Protocole.GestionCategorie>() {

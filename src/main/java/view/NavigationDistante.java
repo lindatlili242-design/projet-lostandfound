@@ -2,6 +2,8 @@ package view;
 
 import distant.ClientEcocity;
 import distant.Protocole;
+import javafx.application.Platform;
+import javafx.beans.value.ObservableValue;
 import javafx.concurrent.Task;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -33,6 +35,8 @@ final class NavigationDistante extends BorderPane {
     private final Label message = label("", "error");
     private final ScrollPane scroll = new ScrollPane();
     private boolean charge;
+    private Runnable apresConnexion;
+    private Thread chargementPhotos;
 
     NavigationDistante(ClientEcocity client) {
         this.client = client;
@@ -44,69 +48,171 @@ final class NavigationDistante extends BorderPane {
     }
 
     private void entete() {
-        var liens = flow(8, button("Annonces", "link", this::catalogue));
+        var liens = row(6, button("Annonces", "link", () -> {
+            apresConnexion = null;
+            catalogue();
+        }));
         var session = client.session();
+        if (session == null || "Citoyen".equals(session.role())) {
+            liens.getChildren().add(button("Publier", "link", () -> citoyen(this::publier)));
+        }
         if (session == null) {
-            liens.getChildren().addAll(button("Connexion", "primary", () -> compte(false)),
-                    button("Inscription", "outline", () -> compte(true)));
+            liens.getChildren().add(button("Connexion / Inscription", "primary", () -> {
+                apresConnexion = null;
+                compte(AuthView.Mode.CITOYEN);
+            }));
         } else {
             switch (session.role()) {
-                case "Citoyen" -> liens.getChildren().add(button("Publier", "primary", this::publier));
-                case "Administrateur" -> liens.getChildren().add(button("Administration", "primary", this::administration));
-                case "Agent de dépôt" -> liens.getChildren().add(button("Dépôt", "primary", this::depot));
+                case "Administrateur" -> liens.getChildren().add(button("Administration", "link", this::administration));
+                case "Agent de dépôt" -> liens.getChildren().add(button("Dépôt", "link", this::depot));
             }
-            liens.getChildren().addAll(button("Demandes", "link", this::demandes), button("Notifications", "link", this::notifications),
-                    button("Déconnexion", "outline", () -> charger(() -> {
+            if (!"Administrateur".equals(session.role()))
+                liens.getChildren().add(button("Réclamations", "link", this::demandes));
+            liens.getChildren().addAll(button("Notifications", "link", this::notifications),
+                    button("Déconnexion", "primary", () -> charger(() -> {
                         client.deconnecter();
                         return Boolean.TRUE;
                     }, resultat -> { entete(); catalogue(); })));
         }
-        var barre = row(12, label("ECOCITY", "brand"), spacer(), liens);
-        barre.getStyleClass().add("header");
-        setTop(col(6, barre, message));
+        setTop(col(6, header(session == null ? null : session.role(), liens), message));
     }
 
+    private void citoyen(Runnable action) {
+        var session = client.session();
+        if (session == null) {
+            apresConnexion = action;
+            compte(AuthView.Mode.CITOYEN);
+        } else if ("Citoyen".equals(session.role())) {
+            action.run();
+        }
+    }
     void afficher(Node contenu) {
+        if (chargementPhotos != null) {
+            chargementPhotos.interrupt();
+            chargementPhotos = null;
+        }
         var cadre = new StackPane(contenu);
         cadre.setAlignment(Pos.TOP_CENTER);
         scroll.setContent(cadre);
         scroll.setVvalue(0);
     }
 
+    void dashboard() { catalogue(); }
+
+    void scrollTo(Node noeud) { Ui.scrollTo(scroll, noeud); }
+
     private void catalogue() {
-        charger(() -> client.lire("/annonces", Protocole.Catalogue.class), catalogue -> {
-            var recherche = text("Titre, lieu ou catégorie");
-            var type = choice("Tous les types", TYPES);
-            var resultats = flow(12);
-            Runnable filtrer = () -> {
-                resultats.getChildren().clear();
-                String mot = recherche.getText().strip().toLowerCase(Locale.ROOT);
-                for (var annonce : catalogue.annonces()) {
-                    String texte = annonce.titre() + " " + annonce.lieu() + " " + annonce.categorie();
-                    if ((type.getValue() != null && !type.getValue().equals(annonce.type()))
-                            || !texte.toLowerCase(Locale.ROOT).contains(mot)) continue;
-                    var carte = box("panel", 9, label(DashboardView.typeName(annonce.type()), "badge"),
-                            label(annonce.titre(), "card-title"), label(annonce.lieu() + " · " + annonce.date(), "muted"),
-                            label(annonce.categorie(), "muted"), button("Voir les détails", "primary", () -> fiche(annonce.id())));
-                    if (!annonce.depot().isEmpty()) carte.getChildren().add(label(annonce.depot(), "muted"));
-                    carte.setPrefWidth(250);
-                    resultats.getChildren().add(carte);
-                }
-                if (resultats.getChildren().isEmpty()) resultats.getChildren().add(label("Aucune annonce.", "muted"));
-            };
-            recherche.textProperty().addListener((o, avant, apres) -> filtrer.run());
-            type.valueProperty().addListener((o, avant, apres) -> filtrer.run());
-            filtrer.run();
-            afficher(page(label("Annonces actives", "title"),
-                    flow(10, field("Rechercher", recherche), field("Type", type),
-                            button("Actualiser", "outline", this::catalogue)), resultats));
-        });
+        charger(() -> client.lire("/annonces", Protocole.Catalogue.class), this::afficherCatalogue);
     }
 
-    private void fiche(int id) {
+    private void afficherCatalogue(Protocole.Catalogue catalogue) {
+        var recherche = text("Objet ou mot-clé");
+        var lieu = text("Ville ou quartier");
+        var categorie = choice("Toutes les catégories", catalogue.categories());
+        var type = choice("Tous les types", TYPES.stream().map(DashboardView::typeName).toList());
+        var du = new DatePicker();
+        var au = new DatePicker();
+        du.setEditable(false);
+        au.setEditable(false);
+        var erreurDate = label("", "error");
+        erreurDate.managedProperty().bind(erreurDate.visibleProperty());
+        var filtres = box("panel", 10,
+                flow(12, field("Recherche", recherche), field("Catégorie", categorie),
+                        field("Type", type), field("Lieu", lieu)),
+                flow(12, field("Du", du), field("Au", au), button("Effacer", "link", () -> {
+                    recherche.clear();
+                    lieu.clear();
+                    categorie.setValue(null);
+                    type.setValue(null);
+                    du.setValue(null);
+                    au.setValue(null);
+                })), erreurDate);
+        var categories = flow(10);
+        for (var valeur : catalogue.categories()) {
+            categories.getChildren().add(button(valeur.nom(), "category", () -> categorie.setValue(valeur)));
+        }
+
+        var cartes = new java.util.LinkedHashMap<Protocole.Annonce, javafx.scene.layout.VBox>();
+        for (var annonce : catalogue.annonces()) {
+            var date = LocalDate.parse(annonce.date());
+            var carte = box("panel", 9,
+                    label(DashboardView.typeName(annonce.type()), "PERDU".equals(annonce.type()) ? "badge-warm" : "badge"),
+                    label(annonce.titre(), "card-title"),
+                    label(annonce.lieu() + " · " + date.format(java.time.format.DateTimeFormatter.ofLocalizedDate(
+                            java.time.format.FormatStyle.MEDIUM)), "muted"),
+                    label(annonce.categorie(), "muted"), button("Voir les détails", "primary", () -> fiche(annonce.id())));
+            if (!annonce.depot().isEmpty()) carte.getChildren().add(label(annonce.depot(), "muted"));
+            carte.setPrefWidth(246);
+            carte.setMaxWidth(246);
+            cartes.put(annonce, carte);
+        }
+
+        var resultats = flow(14);
+        var compteur = label("", "muted");
+        Runnable filtrer = () -> {
+            LocalDate debut = du.getValue();
+            LocalDate fin = au.getValue();
+            boolean datesInvalides = debut != null && fin != null && debut.isAfter(fin);
+            erreurDate.setText(datesInvalides ? "La date de début doit précéder ou être égale à la date de fin." : "");
+            erreurDate.setVisible(datesInvalides);
+            String mot = recherche.getText().strip().toLowerCase(Locale.ROOT);
+            String localisation = lieu.getText().strip().toLowerCase(Locale.ROOT);
+            List<Node> visibles = datesInvalides ? List.of() : cartes.entrySet().stream().filter(entree -> {
+                var annonce = entree.getKey();
+                var date = LocalDate.parse(annonce.date());
+                String texte = annonce.titre() + " " + annonce.lieu() + " " + annonce.categorie();
+                return (categorie.getValue() == null || categorie.getValue().nom().equals(annonce.categorie()))
+                        && (type.getValue() == null || type.getValue().equals(DashboardView.typeName(annonce.type())))
+                        && (debut == null || !date.isBefore(debut)) && (fin == null || !date.isAfter(fin))
+                        && annonce.lieu().toLowerCase(Locale.ROOT).contains(localisation)
+                        && texte.toLowerCase(Locale.ROOT).contains(mot);
+            }).map(entree -> (Node) entree.getValue()).toList();
+            compteur.setText(visibles.size() + (visibles.size() == 1 ? " annonce" : " annonces"));
+            resultats.getChildren().setAll(visibles);
+            if (visibles.isEmpty() && !datesInvalides)
+                resultats.getChildren().add(label("Aucune annonce à afficher.", "muted"));
+        };
+        for (var propriete : List.<ObservableValue<?>>of(recherche.textProperty(), lieu.textProperty(), categorie.valueProperty(),
+                type.valueProperty(), du.valueProperty(), au.valueProperty()))
+            propriete.addListener((observable, avant, apres) -> filtrer.run());
+        filtrer.run();
+
+        var accueil = page(DashboardView.hero(() -> citoyen(this::publier)), filtres);
+        if (!categories.getChildren().isEmpty())
+            accueil.getChildren().add(col(12, label("Parcourir par catégorie", "section-title"), categories));
+        accueil.getChildren().add(col(12, row(10, label("Annonces actives", "section-title"), spacer(), compteur),
+                resultats));
+        afficher(accueil);
+        chargementPhotos = Thread.ofVirtual().start(() -> {
+            for (var entree : cartes.entrySet()) {
+                if (Thread.currentThread().isInterrupted()) return;
+                try {
+                    var fiche = client.lire("/annonces/" + entree.getKey().id(), Protocole.Fiche.class);
+                    if (fiche.photo() != null) {
+                        var photo = Base64.getDecoder().decode(fiche.photo());
+                        Platform.runLater(() -> {
+                            if (accueil.getScene() == null) return;
+                            var image = new Image(new ByteArrayInputStream(photo), 650, 480, true, true);
+                            if (!image.isError()) entree.getValue().getChildren().addFirst(picture(image, 140));
+                        });
+                    }
+                } catch (InterruptedException interruption) {
+                    Thread.currentThread().interrupt();
+                    return;
+                } catch (java.io.IOException | IllegalArgumentException | IllegalStateException erreur) {
+                    // La fiche reste consultable si sa miniature est temporairement indisponible.
+                }
+            }
+        });
+    }
+    private void fiche(int id) { fiche(id, false); }
+
+    private void fiche(int id, boolean publiee) {
         charger(() -> client.lire("/annonces/" + id, Protocole.Fiche.class), fiche -> {
             var annonce = fiche.annonce();
-            var details = box("panel", 10, label(annonce.titre(), "title"), label(fiche.details(), "muted"));
+            var details = box("panel", 13, label(DashboardView.typeName(annonce.type()),
+                    "PERDU".equals(annonce.type()) ? "badge-warm" : "badge"),
+                    label(annonce.titre(), "title"), label(fiche.details(), "muted"));
             if (!annonce.depot().isEmpty()) details.getChildren().add(label(annonce.depot(), "muted"));
             if (fiche.photo() != null) {
                 var flux = new ByteArrayInputStream(Base64.getDecoder().decode(fiche.photo()));
@@ -124,9 +230,12 @@ final class NavigationDistante extends BorderPane {
             }
             if (fiche.demandePossible()) {
                 details.getChildren().add(button("Créer une demande", "primary",
-                        () -> { if (client.session() == null) compte(false); else demander(annonce); }));
+                        () -> citoyen(() -> demander(annonce))));
             }
-            afficher(page(button("Retour aux annonces", "link", this::catalogue), details));
+            var ecran = page(button("← Retour aux annonces", "link", this::catalogue));
+            if (publiee) ecran.getChildren().add(label("Ton annonce a été publiée.", "badge"));
+            ecran.getChildren().add(details);
+            afficher(ecran);
         });
     }
 
@@ -144,108 +253,59 @@ final class NavigationDistante extends BorderPane {
         afficher(page(label("Créer une demande", "title"), form));
     }
 
-    private void compte(boolean inscription) {
-        var email = text("Adresse e-mail");
-        var motDePasse = new PasswordField();
-        var nom = text("Nom");
-        var prenom = text("Prénom");
-        var telephone = text("Téléphone");
-        var role = choice("Type de compte", List.of("Citoyen", "Agent de dépôt", "Administrateur"));
-        role.setValue("Citoyen");
-        var form = box("panel", 12, label(inscription ? "Créer un compte citoyen" : "Se connecter", "title"));
-        if (!inscription) form.getChildren().add(field("Type de compte", role));
-        if (inscription) form.getChildren().addAll(field("Nom", nom), field("Prénom", prenom), field("Téléphone", telephone));
-        form.getChildren().addAll(field("Adresse e-mail", email), field("Mot de passe", motDePasse),
-                button(inscription ? "Créer un compte" : "Se connecter", "primary", () -> {
-                    String codeRole = switch (role.getValue()) {
-                        case "Agent de dépôt" -> "AGENT";
-                        case "Administrateur" -> "ADMIN";
-                        default -> "CITOYEN";
-                    };
-                    var identifiants = new Protocole.Connexion(email.getText(), motDePasse.getText(), codeRole);
-                    var valeurs = new Protocole.Inscription(nom.getText(), prenom.getText(),
-                            identifiants.email(), telephone.getText(), identifiants.motDePasse());
-                    charger(() -> {
-                        if (inscription) client.inscrire(valeurs); else client.connecter(identifiants);
-                        return client.session();
-                    }, resultat -> {
-                        entete();
-                        switch (resultat.role()) {
-                            case "Administrateur" -> administration();
-                            case "Agent de dépôt" -> depot();
-                            default -> catalogue();
-                        }
-                    });
-                }));
-        afficher(page(form));
+    private void compte(AuthView.Mode mode) {
+        afficher(AuthView.create(mode, this::compte, (saisie, feedback, effacer) -> charger(() -> {
+            if (mode == AuthView.Mode.INSCRIPTION) {
+                client.inscrire(new Protocole.Inscription(saisie.nom(), saisie.prenom(), saisie.email(),
+                        saisie.telephone(), saisie.motDePasse()));
+            } else {
+                String role = switch (mode) {
+                    case ADMIN -> "ADMIN";
+                    case AGENT -> "AGENT";
+                    default -> "CITOYEN";
+                };
+                client.connecter(new Protocole.Connexion(saisie.email(), saisie.motDePasse(), role));
+            }
+            return client.session();
+        }, session -> {
+            effacer.run();
+            var suite = apresConnexion;
+            apresConnexion = null;
+            entete();
+            switch (session.role()) {
+                case "Administrateur" -> administration();
+                case "Agent de dépôt" -> depot();
+                default -> { if (suite == null) catalogue(); else suite.run(); }
+            }
+        }, feedback::setText)));
     }
 
     private void publier() {
-        charger(() -> client.lire("/annonces", Protocole.Catalogue.class), this::formulairePublication);
-    }
-
-    private void formulairePublication(Protocole.Catalogue catalogue) {
-        var type = choice("Type d’annonce", TYPES);
-        type.setValue("PERDU");
-        var categorie = choice("Catégorie", catalogue.categories());
-        var point = choice("Point de dépôt facultatif", catalogue.points());
-        var pointField = flow(8, field("Point de dépôt", point),
-                button("Effacer le point", "link", () -> point.setValue(null)));
-        var titre = text("Titre de l’annonce");
-        var description = area("Description", 4);
-        var lieu = text("Lieu");
-        var date = new DatePicker(LocalDate.now(ZoneId.of("Africa/Tunis")));
-        date.setEditable(false);
-        var complement = text("État de l’objet ou objet souhaité");
-        var photo = new javafx.beans.property.SimpleObjectProperty<Path>();
-        var nomPhoto = label("Aucune photo", "muted");
-        var photoField = flow(8, button("Choisir une photo", "outline", () -> {
-            var chooser = new FileChooser();
-            chooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("PNG ou JPEG", "*.png", "*.jpg", "*.jpeg"));
-            var fichier = chooser.showOpenDialog(getScene().getWindow());
-            if (fichier != null) {
-                photo.set(fichier.toPath());
-                nomPhoto.setText(fichier.getName());
-            }
-        }), nomPhoto);
-        var dateField = field("Date de perte ou de trouvaille", date);
-        var complementField = field("État de l’objet ou objet souhaité", complement);
-        Runnable adapter = () -> {
-            boolean perduTrouve = "PERDU".equals(type.getValue()) || "TROUVE".equals(type.getValue());
-            dateField.setVisible(perduTrouve);
-            photoField.setVisible(perduTrouve);
-            complementField.setVisible(!perduTrouve);
-            pointField.setVisible("TROUVE".equals(type.getValue()) || "DON".equals(type.getValue()));
-        };
-        for (Node noeud : List.of(dateField, photoField, complementField, pointField)) noeud.managedProperty().bind(noeud.visibleProperty());
-        adapter.run();
-        type.valueProperty().addListener((o, avant, apres) -> adapter.run());
-        afficher(page(label("Publier une annonce", "title"), box("panel", 12,
-                flow(12, field("Type", type), field("Catégorie", categorie)), field("Titre", titre),
-                field("Description", description), field("Lieu", lieu), dateField, complementField, photoField, pointField,
-                button("Publier", "primary", () -> {
-                    if (categorie.getValue() == null) { message.setText("Choisis une catégorie."); return; }
-                    var brouillon = new Protocole.Publication(type.getValue(), titre.getText(), description.getText(),
-                            categorie.getValue().id(), lieu.getText(), date.getValue() == null ? null : date.getValue().toString(),
-                            complement.getText(), null, pointField.isVisible() && point.getValue() != null
-                                    ? point.getValue().id() : null);
-                    Path fichier = photoField.isVisible() ? photo.get() : null;
-                    charger(() -> {
-                        String contenu = null;
-                        if (fichier != null) {
-                            try (var entree = Files.newInputStream(fichier)) {
-                                byte[] image = entree.readNBytes(5 * 1024 * 1024 + 1);
-                                if (image.length > 5 * 1024 * 1024) throw new IllegalArgumentException("Photo trop volumineuse.");
-                                contenu = Base64.getEncoder().encodeToString(image);
+        charger(() -> client.lire("/annonces", Protocole.Catalogue.class), catalogue ->
+                afficher(DeclarationView.create(this, catalogue.categories(), catalogue.points(),
+                        this::catalogue, null, (saisie, feedback) -> charger(() -> {
+                            String type = switch (saisie.type()) {
+                                case "Perdu" -> "PERDU";
+                                case "Trouvé" -> "TROUVE";
+                                case "Don" -> "DON";
+                                default -> "ECHANGE";
+                            };
+                            String photo = null;
+                            if (saisie.photo() != null) {
+                                try (var entree = Files.newInputStream(saisie.photo())) {
+                                    byte[] image = entree.readNBytes(5 * 1024 * 1024 + 1);
+                                    if (image.length > 5 * 1024 * 1024)
+                                        throw new IllegalArgumentException("Photo trop volumineuse.");
+                                    photo = Base64.getEncoder().encodeToString(image);
+                                }
                             }
-                        }
-                        var publication = new Protocole.Publication(brouillon.type(), brouillon.titre(), brouillon.description(),
-                                brouillon.categorieId(), brouillon.lieu(), brouillon.date(), brouillon.complement(), contenu, brouillon.pointId());
-                        return client.envoyer("/annonces", publication, Protocole.Annonce.class);
-                    }, annonce -> fiche(annonce.id()));
-                }))));
+                            var publication = new Protocole.Publication(type, saisie.titre(), saisie.description(),
+                                    saisie.categorie().id(), saisie.lieu(),
+                                    saisie.date() == null ? null : saisie.date().toString(), saisie.complement(),
+                                    photo, saisie.depot() == null ? null : saisie.depot().id());
+                            return client.envoyer("/annonces", publication, Protocole.Annonce.class);
+                        }, annonce -> fiche(annonce.id(), true), feedback::setText))));
     }
-
     private void demandes() {
         charger(() -> client.lire("/demandes", Protocole.Demandes.class), resultat -> {
             var liste = page(label("Demandes", "title"), button("Actualiser", "outline", this::demandes));
@@ -323,6 +383,10 @@ final class NavigationDistante extends BorderPane {
     }
 
     <T> void charger(Callable<T> operation, Consumer<T> suite) {
+        charger(operation, suite, message::setText);
+    }
+
+    private <T> void charger(Callable<T> operation, Consumer<T> suite, Consumer<String> feedback) {
         if (charge) return;
         charge = true;
         message.setText("Chargement…");
@@ -333,7 +397,8 @@ final class NavigationDistante extends BorderPane {
         tache.setOnFailed(event -> {
             charge = false;
             var erreur = tache.getException();
-            message.setText(erreur instanceof java.io.IOException ? "Connexion au serveur ECOCITY impossible." : erreur.getMessage());
+            message.setText("");
+            feedback.accept(erreur instanceof java.io.IOException ? "Connexion au serveur ECOCITY impossible." : erreur.getMessage());
             entete();
         });
         Thread.ofVirtual().start(tache);

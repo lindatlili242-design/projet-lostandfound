@@ -230,13 +230,13 @@ final class AdminView {
         }
     }
 
-    private static VBox metric(String name, int value) {
+    static VBox metric(String name, int value) {
         var card = box("metric-card", 9, label(name, "muted"), label(Integer.toString(value), "metric"));
         card.setPrefWidth(162);
         return card;
     }
 
-    private static VBox plot(String title, Chart chart) {
+    static VBox plot(String title, Chart chart) {
         var card = box("panel", 8, label(title, "card-title"), chart);
         card.setPrefWidth(410);
         card.setMaxWidth(410);
@@ -245,7 +245,7 @@ final class AdminView {
         return card;
     }
 
-    private static BarChart<String, Number> monthlyChart(Map<YearMonth, Integer> months) {
+    static BarChart<String, Number> monthlyChart(Map<YearMonth, Integer> months) {
         var chart = new BarChart<String, Number>(new CategoryAxis(), new NumberAxis());
         chart.setLegendVisible(false);
         var series = new XYChart.Series<String, Number>();
@@ -255,7 +255,7 @@ final class AdminView {
         return chart;
     }
 
-    private static PieChart distribution(Map<String, Integer> types) {
+    static PieChart distribution(Map<String, Integer> types) {
         var slices = FXCollections.<PieChart.Data>observableArrayList();
         types.forEach((type, count) -> slices.add(new PieChart.Data(
                 DashboardView.typeName(type) + " (" + count + ")", count)));
@@ -264,7 +264,7 @@ final class AdminView {
         return chart;
     }
 
-    private static <T> TableColumn<T, String> column(String name, Function<T, String> getter) {
+    static <T> TableColumn<T, String> column(String name, Function<T, String> getter) {
         var column = new TableColumn<T, String>(name);
         column.setCellValueFactory(row -> new ReadOnlyStringWrapper(getter.apply(row.getValue())));
         return column;

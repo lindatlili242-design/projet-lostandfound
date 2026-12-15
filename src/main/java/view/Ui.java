@@ -55,6 +55,26 @@ final class Ui {
         return page;
     }
 
+    static HBox header(String role, Node links) {
+        var logo = new ImageView(new Image(Ui.class.getResource("/view/logo.png").toExternalForm(),
+                42, 42, true, true));
+        logo.setAccessibleText("Logo Lost and Found");
+        var header = row(12, logo, label("Lost & Found", "brand"));
+        if (role != null) header.getChildren().add(label(role, "badge"));
+        header.getChildren().addAll(spacer(), links);
+        header.getStyleClass().add("header");
+        return header;
+    }
+
+    static void scrollTo(ScrollPane scroll, Node noeud) {
+        var contenu = scroll.getContent();
+        double hauteur = contenu.getLayoutBounds().getHeight() - scroll.getViewportBounds().getHeight();
+        if (hauteur <= 0) return;
+        var haut = noeud.localToScene(noeud.getBoundsInLocal()).getMinY();
+        var origine = contenu.localToScene(contenu.getBoundsInLocal()).getMinY();
+        scroll.setVvalue(Math.clamp((haut - origine - 12) / hauteur, 0, 1));
+    }
+
     static Region spacer() {
         var spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);

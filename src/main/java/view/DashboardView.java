@@ -23,16 +23,7 @@ final class DashboardView {
     private DashboardView() {}
 
     static Node create(Navigation nav) {
-        var heroCopy = col(14, label("Entraide entre voisins", "badge"),
-                label("Tu as perdu quelque chose ? Retrouvons-le ensemble.", "hero-title"),
-                label("Retrouve un objet perdu, signale une trouvaille ou donne une seconde vie à tes objets.", "muted"),
-                button("Publier une annonce", "primary", nav::declaration));
-        HBox.setHgrow(heroCopy, Priority.ALWAYS);
-        var illustration = picture("communaute.jpg", 225);
-        illustration.setPrefWidth(355);
-        illustration.setMinWidth(240);
-        var hero = row(28, heroCopy, illustration);
-        hero.getStyleClass().add("hero");
+        var hero = hero(nav::declaration);
 
         var search = text("Objet ou mot-clé");
         var location = text("Ville ou quartier");
@@ -102,6 +93,20 @@ final class DashboardView {
         }
         page.getChildren().add(col(12, heading, results));
         return page;
+    }
+
+    static Node hero(Runnable publier) {
+        var heroCopy = col(14, label("Entraide entre voisins", "badge"),
+                label("Tu as perdu quelque chose ? Retrouvons-le ensemble.", "hero-title"),
+                label("Retrouve un objet perdu, signale une trouvaille ou donne une seconde vie à tes objets.", "muted"),
+                button("Publier une annonce", "primary", publier));
+        HBox.setHgrow(heroCopy, Priority.ALWAYS);
+        var illustration = picture("communaute.jpg", 225);
+        illustration.setPrefWidth(355);
+        illustration.setMinWidth(240);
+        var hero = row(28, heroCopy, illustration);
+        hero.getStyleClass().add("hero");
+        return hero;
     }
 
     private static Node card(Navigation nav, Annonce item) {
