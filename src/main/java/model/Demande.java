@@ -4,6 +4,7 @@ import java.io.Serializable;
 import java.util.Date;
 
 public abstract class Demande implements Serializable {
+    private static final long serialVersionUID = 326873281061843570L;
     private final int id;
     private final Date dateDemande = new Date();
     private final String message;

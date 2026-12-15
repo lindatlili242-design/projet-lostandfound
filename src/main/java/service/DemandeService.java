@@ -109,28 +109,33 @@ public class DemandeService implements java.io.Serializable {
     public void confirmerRestitution(int demandeId) {
         Demande d = trouver(demandeId);
         verifierDroit(d);
-        if (!(d instanceof DemandeRestitution restitution))
-            throw new IllegalArgumentException("Seule une réclamation de restitution peut être finalisée.");
         if (d.getStatut() != StatutDemande.ACCEPTEE)
             throw new IllegalStateException("La demande doit d'abord être acceptée.");
-        if (d.getAnnonce().getStatut() != StatutAnnonce.RESERVEE)
-            throw new IllegalStateException("L'annonce doit être réservée avant sa restitution.");
-        if (annonces.trouver(d.getAnnonce().getId()) != d.getAnnonce())
-            throw new IllegalStateException("L'annonce n'appartient pas au contexte de cette demande.");
-        if (restitutions == null)
-            throw new IllegalStateException("La persistance SQLite des restitutions n'est pas initialisée.");
-        try {
-            restitutions.enregistrerRestitution(d.getId(), d.getDateDemande().getTime(),
-                    d.getAnnonce().getId(), d.getDemandeur().getId());
-        } catch (SQLException erreur) {
-            throw new IllegalStateException("Impossible d'enregistrer la restitution dans SQLite.", erreur);
+        if (d.getAnnonce().getStatut() != StatutAnnonce.RESERVEE
+                || !annonces.liste().contains(d.getAnnonce()))
+            throw new IllegalStateException("La remise ne peut plus être confirmée.");
+
+        if (d instanceof DemandeRestitution restitution) {
+            var agent = Acces.agent(utilisateurs);
+            if (restitutions == null)
+                throw new IllegalStateException("La persistance SQLite des restitutions n'est pas initialisée.");
+            try {
+                restitutions.enregistrerRestitution(d.getId(), d.getDateDemande().getTime(),
+                        d.getAnnonce().getId(), d.getDemandeur().getId());
+            } catch (SQLException erreur) {
+                throw new IllegalStateException("Impossible d'enregistrer la restitution dans SQLite.", erreur);
+            }
+            restitution.restituer();
+            annonces.cloturerRestitution(d.getAnnonce());
+            notifications.envoyer(d.getDemandeur().getId(),
+                    "Votre réclamation pour « " + d.getAnnonce().getTitre() + " » a été restituée.");
+            notifications.envoyer(agent.getId(),
+                    "Restitution confirmée pour « " + d.getAnnonce().getTitre() + " ».");
+        } else {
+            annonces.cloturerAnnonce(d.getAnnonce());
+            notifications.envoyer(d.getDemandeur().getId(),
+                    "Remise confirmée pour « " + d.getAnnonce().getTitre() + " ».");
         }
-        restitution.restituer();
-        annonces.cloturerRestitution(d.getAnnonce());
-        notifications.envoyer(d.getDemandeur().getId(),
-                "Votre réclamation pour « " + d.getAnnonce().getTitre() + " » a été restituée.");
-        notifications.envoyer(Acces.connecte(utilisateurs).getId(),
-                "Restitution confirmée pour « " + d.getAnnonce().getTitre() + " ».");
     }
 
     public Demande trouver(int id) {
@@ -148,6 +153,24 @@ public class DemandeService implements java.io.Serializable {
     private <T extends Annonce> T cible(int annonceId, Class<T> type, String erreurType, Citoyen demandeur) {
         Annonce a = annonces.trouver(annonceId);
         if (!type.isInstance(a)) throw new IllegalArgumentException(erreurType);
+        verifierEligibilite(a, demandeur);
+        return type.cast(a);
+    }
+
+    public boolean peutDemander(Annonce annonce) {
+        if (!(annonce instanceof AnnonceTrouvee || annonce instanceof OffreDon || annonce instanceof OffreEchange))
+            return false;
+        if (utilisateurs.getConnecte() == null) return annonce.getStatut() == StatutAnnonce.DISPONIBLE;
+        if (!(utilisateurs.getConnecte() instanceof Citoyen citoyen)) return false;
+        try {
+            verifierEligibilite(annonce, citoyen);
+            return true;
+        } catch (IllegalStateException erreur) {
+            return false;
+        }
+    }
+
+    private void verifierEligibilite(Annonce a, Citoyen demandeur) {
         if (a.getStatut() != StatutAnnonce.DISPONIBLE)
             throw new IllegalStateException("Cette annonce n'est plus disponible.");
         if (a.getAuteurId() == demandeur.getId())
@@ -155,7 +178,6 @@ public class DemandeService implements java.io.Serializable {
         for (Demande d : demandes)
             if (d.getAnnonce() == a && d.getDemandeur() == demandeur && d.getStatut() == StatutDemande.EN_ATTENTE)
                 throw new IllegalStateException("Vous avez déjà une demande en attente sur cette annonce.");
-        return type.cast(a);
     }
     private <T extends Demande> T enregistrer(T d, Annonce a) {
         prochainId++;
